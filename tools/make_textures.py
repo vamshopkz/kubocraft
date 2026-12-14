@@ -1,0 +1,1441 @@
+#!/usr/bin/env python3
+"""Рисует стартовые текстуры Кубокрафта (картинки 16×16).
+
+Каждый блок и предмет — отдельный PNG в web/textures/blocks и web/textures/items.
+Свои картинки можно просто положить поверх (с тем же именем файла): скрипт
+уже существующие файлы НЕ трогает. Перерисовать всё заново: --force.
+Картинки могут быть и больше (32×32, 64×64) — игра сама подстроится.
+Лист со всеми картинками: shots/textures.png
+"""
+import math
+import os
+import random
+import sys
+
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BDIR = os.path.join(ROOT, 'web', 'textures', 'blocks')
+IDIR = os.path.join(ROOT, 'web', 'textures', 'items')
+FORCE = '--force' in sys.argv
+S = 16
+T = {}   # имя -> функция, рисующая блок
+IT = {}  # имя -> функция, рисующая предмет
+
+
+def reg(name):
+    def deco(fn):
+        T[name] = fn
+        return fn
+    return deco
+
+
+def hexc(h, a=255):
+    if isinstance(h, tuple):
+        return h if len(h) == 4 else h + (a,)
+    h = h.lstrip('#')
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
+
+
+def shade(c, f):
+    c = hexc(c)
+    return tuple(max(0, min(255, int(v * f))) for v in c[:3]) + (c[3],)
+
+
+def mix(a, b, t):
+    a, b = hexc(a), hexc(b)
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,)
+
+
+def new(c=(0, 0, 0, 0)):
+    return Image.new('RGBA', (S, S), c)
+
+
+def R(name):
+    return random.Random(name)
+
+
+def put(im, x, y, c):
+    im.putpixel((x % S, y % S), hexc(c))
+
+
+def get(im, x, y):
+    return im.getpixel((x % S, y % S))
+
+
+def noisy(name, base, amt=.07, specks=()):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            im.putpixel((x, y), shade(base, 1 + r.uniform(-amt, amt)))
+    for col, n, size in specks:
+        for _ in range(n):
+            x, y = r.randrange(S), r.randrange(S)
+            for k in range(size):
+                put(im, x + (k % 2), y + (k // 2), col)
+    return im
+
+
+def cracks(im, name, n=3, f=.72, length=(5, 8)):
+    r = R(name + 'c')
+    for _ in range(n):
+        x, y = r.uniform(0, S), r.uniform(0, S)
+        for _ in range(r.randint(*length)):
+            im.putpixel((int(x) % S, int(y) % S), shade(get(im, int(x), int(y)), f))
+            x += r.choice([1, 1, 0, -1])
+            y += r.choice([1, 0, 1])
+    return im
+
+
+def frame(im, light, dark, w=1):
+    for i in range(S):
+        for k in range(w):
+            put(im, i, k, light)
+            put(im, k, i, light)
+            put(im, i, S - 1 - k, dark)
+            put(im, S - 1 - k, i, dark)
+    return im
+
+
+def tor(a, b):
+    d = abs(a - b)
+    return min(d, S - d)
+
+
+def cobbled(name, cols, mortar, n=9):
+    r = R(name)
+    pts = [(r.uniform(0, S), r.uniform(0, S)) for _ in range(n)]
+    tint = [r.choice(cols) for _ in range(n)]
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            ds = sorted((math.hypot(tor(x + .5, px), tor(y + .5, py)), i) for i, (px, py) in enumerate(pts))
+            i = ds[0][1]
+            if ds[1][0] - ds[0][0] < 1.1:
+                im.putpixel((x, y), hexc(mortar))
+            else:
+                px, py = pts[i]
+                dx, dy = x + .5 - px, y + .5 - py
+                if abs(dx) > S / 2:
+                    dx -= math.copysign(S, dx)
+                if abs(dy) > S / 2:
+                    dy -= math.copysign(S, dy)
+                im.putpixel((x, y), shade(tint[i], 1 - (dx + dy) * .035 + r.uniform(-.05, .05)))
+    return im
+
+
+def small_bricks(name, col, mortar, bw=8, bh=4, amt=.08):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        row = y // bh
+        for x in range(S):
+            if y % bh == bh - 1 or (x + (bw // 2 if row % 2 else 0)) % bw == bw - 1:
+                im.putpixel((x, y), hexc(mortar))
+            else:
+                im.putpixel((x, y), shade(col, 1 + r.uniform(-amt, amt)))
+    return im
+
+
+def big_bricks(name, col, mortar, light=None, amt=.05):
+    r = R(name)
+    light = light or shade(col, 1.15)
+    im = new()
+    for y in range(S):
+        row = y // 8
+        for x in range(S):
+            xx = (x + (4 if row else 0)) % S
+            if y % 8 == 7 or xx % 8 == 7:
+                im.putpixel((x, y), hexc(mortar))
+            elif y % 8 == 0 or xx % 8 == 0:
+                im.putpixel((x, y), hexc(light))
+            else:
+                im.putpixel((x, y), shade(col, 1 + r.uniform(-amt, amt)))
+    return im
+
+
+def tiles(name, col, line, amt=.05):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            if x % 4 == 3 or y % 4 == 3:
+                im.putpixel((x, y), hexc(line))
+            else:
+                im.putpixel((x, y), shade(col, 1 + r.uniform(-amt, amt) + (.06 if x % 4 == 0 or y % 4 == 0 else 0)))
+    return im
+
+
+def polished(name, col, amt=.03):
+    im = noisy(name, col, amt)
+    return frame(im, shade(col, 1.16), shade(col, .74))
+
+
+def chiseled(name, col):
+    im = polished(name, col)
+    for i in range(3, 13):
+        for (x, y) in [(i, 3), (3, i), (i, 12), (12, i)]:
+            put(im, x, y, shade(col, .7))
+    for i in range(6, 10):
+        for j in range(6, 10):
+            put(im, i, j, shade(col, .85 if (i + j) % 2 else 1.1))
+    return im
+
+
+def mossify(im, name, amount=.35):
+    r = R(name + 'm')
+    for _ in range(int(40 * amount)):
+        x, y = r.randrange(S), r.randrange(S)
+        for k in range(r.randint(1, 4)):
+            put(im, x + k % 2, y + k // 2, r.choice(['#4f7f2a', '#5e9233', '#3f6b22']))
+    return im
+
+
+def ore_on(base, name, a, b, clusters=4):
+    r = R(name)
+    im = base.copy()
+    for _ in range(clusters):
+        x, y = r.randrange(1, 14), r.randrange(1, 14)
+        for _ in range(r.randint(2, 4)):
+            put(im, x, y, a)
+            if r.random() < .55:
+                put(im, x + 1, y, b)
+            if r.random() < .3:
+                put(im, x, y + 1, shade(a, 1.2))
+            x = max(0, min(15, x + r.choice([-1, 0, 1])))
+            y = max(0, min(15, y + r.choice([-1, 0, 1])))
+    return im
+
+
+# ---------- камни ----------
+STONE = '#8a8c90'
+
+
+@reg('stone')
+def _():
+    return cracks(noisy('stone', STONE, .06, [(shade(STONE, 1.14), 12, 1)]), 'stone')
+
+
+reg('cobble')(lambda: cobbled('cobble', ['#9a9ca0', '#8c8e92', '#a7a9ad', '#85878b'], '#55575b'))
+reg('mossy_cobble')(lambda: mossify(cobbled('cobble', ['#9a9ca0', '#8c8e92', '#a7a9ad', '#85878b'], '#55575b'), 'mc'))
+reg('smooth_stone')(lambda: frame(noisy('smooth_stone', '#9fa1a5', .025), '#b4b6ba', '#7c7e82'))
+reg('stone_bricks')(lambda: big_bricks('stone_bricks', '#94969b', '#5f6166', '#aeb0b5'))
+reg('mossy_stone_bricks')(lambda: mossify(big_bricks('stone_bricks', '#94969b', '#5f6166', '#aeb0b5'), 'msb', .45))
+reg('cracked_stone_bricks')(lambda: cracks(big_bricks('stone_bricks', '#94969b', '#5f6166', '#aeb0b5'), 'csb', 4, .6))
+reg('chiseled_stone_bricks')(lambda: chiseled('chiseled_stone_bricks', '#94969b'))
+reg('granite')(lambda: noisy('granite', '#a56f5a', .07, [('#c48a74', 14, 1), ('#7d4f40', 12, 1), ('#d9a08a', 5, 1)]))
+reg('polished_granite')(lambda: polished('polished_granite', '#a8735e'))
+reg('diorite')(lambda: noisy('diorite', '#c9c9c6', .05, [('#7b7b78', 16, 1), ('#ffffff', 12, 1), ('#9a9a97', 8, 2)]))
+reg('polished_diorite')(lambda: polished('polished_diorite', '#cfcfcc'))
+reg('andesite')(lambda: cracks(noisy('andesite', '#878a88', .06, [('#9fa2a0', 14, 2), ('#6c6f6d', 10, 1)]), 'andesite', 2, .85))
+reg('polished_andesite')(lambda: polished('polished_andesite', '#868a88'))
+reg('calcite')(lambda: noisy('calcite', '#e3e4df', .03, [('#f4f5f1', 12, 2), ('#c9cbc4', 8, 1)]))
+reg('tuff')(lambda: noisy('tuff', '#6f6f64', .06, [('#8a8a7c', 14, 1), ('#55554c', 12, 1), ('#9b9b88', 4, 2)]))
+reg('polished_tuff')(lambda: polished('polished_tuff', '#727266'))
+reg('tuff_bricks')(lambda: small_bricks('tuff_bricks', '#7a7a6d', '#4d4d44', 8, 8))
+reg('chiseled_tuff')(lambda: chiseled('chiseled_tuff', '#727266'))
+
+
+@reg('slate_side')
+def _():
+    r = R('slate_side')
+    im = noisy('slate_side', '#4d4d52', .05)
+    for y in range(S):
+        if r.random() < .35:
+            for x in range(S):
+                if r.random() < .8:
+                    put(im, x, y, shade(get(im, x, y), .82))
+    return im
+
+
+reg('slate_top')(lambda: cracks(noisy('slate_top', '#505056', .05, [('#3c3c41', 10, 1)]), 'slt', 3, .8))
+reg('cobbled_slate')(lambda: cobbled('cobbled_slate', ['#4a4a50', '#55555b', '#404046'], '#2a2a2e', 11))
+reg('polished_slate')(lambda: polished('polished_slate', '#4b4b51'))
+reg('slate_bricks')(lambda: small_bricks('slate_bricks', '#505056', '#2c2c30', 8, 4))
+reg('slate_tiles')(lambda: tiles('slate_tiles', '#47474d', '#26262a'))
+reg('chiseled_slate')(lambda: chiseled('chiseled_slate', '#4b4b51'))
+
+
+@reg('basalt_side')
+def _():
+    r = R('basalt_side')
+    im = new()
+    for x in range(S):
+        f = r.choice([.85, 1, 1.1])
+        for y in range(S):
+            im.putpixel((x, y), shade('#4a4a4f', f + r.uniform(-.05, .05)))
+    return im
+
+
+reg('basalt_top')(lambda: cracks(noisy('basalt_top', '#505056', .05), 'bt', 4, .7))
+reg('polished_basalt_side')(lambda: frame(noisy('pbs', '#5a5a60', .03), '#6c6c72', '#3e3e44'))
+reg('polished_basalt_top')(lambda: chiseled('polished_basalt_top', '#5a5a60'))
+reg('smooth_basalt')(lambda: noisy('smooth_basalt', '#47474c', .03, [('#3a3a3e', 8, 1)]))
+
+
+@reg('dripstone')
+def _():
+    r = R('dripstone')
+    im = new()
+    for x in range(S):
+        f = r.choice([.85, 1, 1.12])
+        for y in range(S):
+            im.putpixel((x, y), shade('#866b5c', f + r.uniform(-.06, .06)))
+    return cracks(im, 'drip', 3, .8)
+
+
+@reg('amethyst')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            a = (x + y) % 6 < 3
+            b = (x - y) % 6 < 3
+            c = '#c9a1ff' if a and b else '#9b6be0' if a else '#7d4fc4' if b else '#b388f2'
+            im.putpixel((x, y), hexc(c))
+    return im
+
+
+@reg('obsidian')
+def _():
+    im = noisy('obsidian', '#1b1426', .1, [('#3b2a5c', 10, 2), ('#0e0a16', 10, 1)])
+    r = R('obs')
+    for _ in range(3):
+        x, y = r.randrange(S), r.randrange(S)
+        put(im, x, y, '#6b4fa8')
+    return im
+
+
+reg('quartz')(lambda: noisy('quartz', '#ece6dc', .025, [('#f8f4ee', 10, 2)]))
+reg('quartz_bricks')(lambda: big_bricks('quartz_bricks', '#e9e2d6', '#c9c0b0', '#faf6f0', .02))
+reg('quartz_pillar_side')(lambda: frame(noisy('qps', '#ebe4d9', .02), '#faf6f0', '#cfc6b8'))
+reg('quartz_pillar_top')(lambda: chiseled('quartz_pillar_top', '#ebe4d9'))
+reg('chiseled_quartz')(lambda: chiseled('chiseled_quartz', '#e6dfd3'))
+reg('smooth_quartz')(lambda: noisy('smooth_quartz', '#ede7dd', .015))
+
+
+def sandstone_side(name, base, light, line):
+    r = R(name)
+    im = noisy(name, base, .04)
+    for x in range(S):
+        for y in range(0, 3):
+            put(im, x, y, shade(light, 1 + r.uniform(-.03, .03)))
+        put(im, x, 3, line)
+        put(im, x, 12, shade(line, 1.05))
+        if r.random() < .35:
+            put(im, x, 8, shade(base, .93))
+    return im
+
+
+reg('sandstone_side')(lambda: sandstone_side('sandstone_side', '#dcc489', '#e8d49c', '#bfa66b'))
+reg('sandstone_top')(lambda: frame(noisy('sandstone_top', '#e2cd93', .04), '#ead8a6', '#c8b07a'))
+reg('sandstone_bottom')(lambda: cracks(noisy('sandstone_bottom', '#d8c084', .05), 'sb', 2, .9))
+reg('cut_sandstone')(lambda: frame(sandstone_side('cut_sandstone', '#dcc489', '#e8d49c', '#c8b07a'), '#ead8a6', '#b89e64'))
+reg('chiseled_sandstone')(lambda: chiseled('chiseled_sandstone', '#dcc489'))
+reg('red_sand')(lambda: noisy('red_sand', '#c4692e', .05, [('#a8561f', 14, 1), ('#d98345', 10, 1)]))
+reg('red_sandstone_side')(lambda: sandstone_side('red_sandstone_side', '#b85d28', '#c86c33', '#8f4519'))
+reg('red_sandstone_top')(lambda: frame(noisy('red_sandstone_top', '#bf632c', .04), '#cc743c', '#8f4519'))
+reg('red_sandstone_bottom')(lambda: cracks(noisy('red_sandstone_bottom', '#b25a26', .05), 'rsb', 2, .9))
+reg('cut_red_sandstone')(lambda: frame(sandstone_side('cut_red_sandstone', '#b85d28', '#c86c33', '#9a4d1e'), '#cc743c', '#7d3c15'))
+reg('chiseled_red_sandstone')(lambda: chiseled('chiseled_red_sandstone', '#b85d28'))
+reg('bricks')(lambda: small_bricks('bricks', '#b5543a', '#cfc4b8'))
+reg('mud')(lambda: noisy('mud', '#3c3533', .06, [('#2e2826', 14, 1), ('#4a423f', 10, 2)]))
+reg('packed_mud')(lambda: noisy('packed_mud', '#8f6b4d', .06, [('#a27c5b', 10, 2), ('#6f5038', 12, 1), ('#c9b06a', 4, 1)]))
+reg('mud_bricks')(lambda: small_bricks('mud_bricks', '#8a6a4c', '#5c4430', 8, 4))
+reg('clay')(lambda: noisy('clay', '#a2a7b4', .03, [('#b4b9c4', 10, 2), ('#8e93a0', 6, 1)]))
+reg('moss')(lambda: noisy('moss', '#5a8a2e', .08, [('#6fa43c', 18, 2), ('#46711f', 14, 1)]))
+reg('dirt')(lambda: noisy('dirt', '#87593a', .09, [('#6a432a', 12, 1), ('#a7714c', 8, 1)]))
+reg('coarse_dirt')(lambda: noisy('coarse_dirt', '#7d5437', .1, [('#8a8c90', 10, 2), ('#5d3d27', 12, 1)]))
+
+
+def cap_side(name, cols, edge, depth=(3, 5), base='dirt'):
+    r = R(name)
+    im = T[base]()
+    for x in range(S):
+        dd = r.randint(*depth)
+        for y in range(dd):
+            put(im, x, y, shade(r.choice(cols), 1 + r.uniform(-.06, .06)))
+        put(im, x, dd, edge)
+    return im
+
+
+@reg('grass_top')
+def _():
+    r = R('grass_top')
+    im = noisy('grass_top', '#5da83a', .10)
+    for _ in range(26):
+        x, y = r.randrange(S), r.randrange(S)
+        im.putpixel((x, y), shade(get(im, x, y), r.choice([1.22, .8])))
+    for c in ['#ffe066', '#ffffff', '#ffe066']:
+        put(im, r.randrange(S), r.randrange(S), c)
+    return im
+
+
+reg('grass_side')(lambda: cap_side('grass_side', ['#5da83a', '#58a036', '#64b040'], '#3f7d28'))
+reg('podzol_top')(lambda: noisy('podzol_top', '#6b4a24', .1, [('#8a6233', 16, 2), ('#4d3418', 12, 1), ('#5e7a2a', 6, 1)]))
+reg('podzol_side')(lambda: cap_side('podzol_side', ['#6b4a24', '#7a5530'], '#4d3418', (2, 4)))
+reg('snow')(lambda: noisy('snow', '#f4f8fc', .02, [('#dce6f2', 18, 1)]))
+reg('grass_snow_side')(lambda: cap_side('grass_snow_side', ['#f4f8fc', '#eaf1f8'], '#cfdbe8', (3, 6)))
+reg('sand')(lambda: noisy('sand', '#e6d08e', .05, [('#cdb878', 12, 1), ('#f2dea0', 8, 1)]))
+reg('gravel')(lambda: cobbled('gravel', ['#8f8a86', '#7a7470', '#a39d96', '#6d6a70', '#9b8e80'], '#5a5652', 15))
+
+
+@reg('ice')
+def _():
+    r = R('ice')
+    im = noisy('ice', '#a8d4f0', .04)
+    for _ in range(3):
+        x, y = r.randrange(S), r.randrange(S)
+        for k in range(r.randint(4, 8)):
+            put(im, x + k, y - k, '#e6f6ff')
+    return im
+
+
+reg('packed_ice')(lambda: cracks(noisy('packed_ice', '#8fbfe8', .04, [('#b6d8f4', 12, 2)]), 'pi', 3, .9))
+reg('blue_ice')(lambda: cracks(noisy('blue_ice', '#6fa6ef', .04, [('#9cc4f6', 14, 2)]), 'bi', 3, .9))
+
+
+@reg('water')
+def _():
+    r = R('water')
+    im = noisy('water', '#3a74d8', .04)
+    for _ in range(5):
+        y, x0 = r.randrange(S), r.randrange(S)
+        for k in range(r.randint(3, 6)):
+            put(im, x0 + k, y + (1 if k in (2, 3) else 0), '#6aa0f0')
+    return im
+
+
+reg('bedrock')(lambda: noisy('bedrock', '#38383d', .0, [('#2e2e33', 30, 2), ('#4a4a50', 30, 2), ('#1f1f22', 20, 1)]))
+
+
+@reg('glass')
+def _():
+    im = new()
+    for i in range(S):
+        for (x, y) in [(i, 0), (i, 15), (0, i), (15, i)]:
+            im.putpixel((x, y), (223, 238, 250, 230))
+    for k in range(4):
+        im.putpixel((3 + k, 7 - k), (255, 255, 255, 140))
+        im.putpixel((3 + k, 10 - k), (255, 255, 255, 110))
+    return im
+
+
+# ---------- руды ----------
+ORES = {
+    'coal': ('#2a2a2a', '#474747'),
+    'copper': ('#e0884a', '#3fae8c'),
+    'iron': ('#d8b08c', '#b07c5c'),
+    'gold': ('#f5cf3a', '#c99a1a'),
+    'diamond': ('#7ff2f0', '#d6fffe'),
+    'emerald': ('#2fd16a', '#a3f5c0'),
+}
+for o, (a, b) in ORES.items():
+    reg(f'{o}_ore')(lambda o=o, a=a, b=b: ore_on(T['stone'](), o + '_ore', a, b))
+    reg(f'slate_{o}_ore')(lambda o=o, a=a, b=b: ore_on(T['slate_top'](), 'slate_' + o, a, b))
+
+
+# ---------- металлы ----------
+def metal(name, base, dark, light):
+    im = noisy(name, base, .03)
+    for i in range(S):
+        put(im, i, 0, light)
+        put(im, 0, i, light)
+        put(im, i, 15, dark)
+        put(im, 15, i, dark)
+        put(im, i, 7, dark)
+        put(im, i, 8, light)
+    for (x, y) in [(2, 2), (13, 2), (2, 13), (13, 13), (2, 5), (13, 5), (2, 10), (13, 10)]:
+        put(im, x, y, dark)
+    return im
+
+
+def gem_block(name, a, b, c, d, edge_l, edge_d):
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            p = (x + y) % 8 < 4
+            q = (x - y) % 8 < 4
+            im.putpixel((x, y), hexc(a if p and q else b if p else c if q else d))
+    return frame(im, edge_l, edge_d)
+
+
+reg('coal_block')(lambda: noisy('coal_block', '#1e1e21', .12, [('#3a3a40', 14, 2)]))
+reg('iron_block')(lambda: metal('iron_block', '#cfd3d8', '#9a9ea4', '#eef0f3'))
+reg('gold_block')(lambda: metal('gold_block', '#f2c230', '#c4941a', '#ffe680'))
+reg('diamond_block')(lambda: gem_block('diamond_block', '#c8fffd', '#8ff0ee', '#62d6d4', '#a6f6f4', '#e8ffff', '#3fa6a4'))
+reg('emerald_block')(lambda: gem_block('emerald_block', '#8ff5b5', '#3fd77a', '#22a85a', '#5fe592', '#c8ffdc', '#167a3e'))
+reg('peklit_block')(lambda: metal('peklit_block', '#4a3a45', '#2a1f27', '#6e5a68'))
+
+COPPER = [('', '#d98450'), ('exposed_', '#b48466'), ('weathered_', '#6fa08a'), ('oxidized_', '#4fb29a')]
+for pre, col in COPPER:
+    reg(f'{pre}copper_block')(lambda pre=pre, col=col: noisy(pre + 'cb', col, .06, [(shade(col, 1.15), 12, 2), (shade(col, .8), 10, 1)]))
+    reg(f'{pre}cut_copper')(lambda pre=pre, col=col: big_bricks(pre + 'cc', col, shade(col, .7), shade(col, 1.15), .04))
+
+
+# ---------- цветные ----------
+COLORS = {
+    'white': '#ececec', 'light_gray': '#a0a0a6', 'gray': '#5a5d63', 'black': '#25252a',
+    'brown': '#7a4e2d', 'red': '#c63a34', 'orange': '#ef7f22', 'yellow': '#f5cc33',
+    'lime': '#80c82e', 'green': '#4c7a26', 'cyan': '#1f9aa0', 'light_blue': '#4ab4e6',
+    'blue': '#3550b4', 'purple': '#8a3cbc', 'magenta': '#c34fbe', 'pink': '#ef8fb0',
+}
+
+
+def fluff(name, base):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            f = .92 + .1 * math.sin(x * 1.4 + math.sin(y * .9) * 2) + r.uniform(-.04, .04)
+            im.putpixel((x, y), shade(base, f))
+    for _ in range(14):
+        put(im, r.randrange(S), r.randrange(S), shade(base, 1.12))
+    return im
+
+
+def stained(name, col):
+    im = new()
+    c = hexc(col)
+    for y in range(S):
+        for x in range(S):
+            im.putpixel((x, y), c[:3] + (120,))
+    for i in range(S):
+        for (x, y) in [(i, 0), (i, 15), (0, i), (15, i)]:
+            im.putpixel((x, y), shade(c, 1.2)[:3] + (220,))
+    for k in range(4):
+        im.putpixel((3 + k, 7 - k), (255, 255, 255, 150))
+    return im
+
+
+for c, col in COLORS.items():
+    reg(f'fluff_{c}')(lambda c=c, col=col: fluff('fluff_' + c, col))
+    reg(f'concrete_{c}')(lambda c=c, col=col: noisy('concrete_' + c, col, .025))
+    reg(f'terracotta_{c}')(lambda c=c, col=col: noisy('terracotta_' + c, mix(col, '#9a6a52', .45), .05, [(mix(col, '#7a4e3a', .55), 8, 1)]))
+    reg(f'glass_{c}')(lambda c=c, col=col: stained('glass_' + c, col))
+reg('terracotta')(lambda: noisy('terracotta', '#9a5f44', .05, [('#8a533a', 8, 1)]))
+
+
+# ---------- дерево ----------
+WOODS = {
+    #           кора         полоса       кольца светл / тёмн      ошкуренное   доски       шов          листья
+    'oak': ('#6b4a2b', '#4a3019', '#c2945e', '#a37a48', '#b88a55', '#b98a54', '#7a5530', ['#3f8f2f', '#4ea33a', '#367d28', '#5bb043']),
+    'birch': ('#e9e5da', '#2f2f2f', '#e0cf9f', '#cbb784', '#d8c891', '#d9c58e', '#a8935e', ['#6fb54a', '#80c45a', '#5ea43d', '#8fd065']),
+    'spruce': ('#4e3522', '#352315', '#a5774a', '#8a6238', '#8f6a42', '#7a5634', '#4e3520', ['#2f6b45', '#285e3d', '#3a7a50', '#24553a']),
+    'jungle': ('#5a4a26', '#3f3318', '#c39a68', '#a87f50', '#b98f5c', '#b58456', '#7a5434', ['#2f9a2a', '#3fae35', '#22801e', '#55c046']),
+    'acacia': ('#6a625a', '#4a443e', '#c8703a', '#a85a2c', '#b65f34', '#b9643a', '#7d3f20', ['#6a8f22', '#7da42c', '#58781a', '#8ab538']),
+    'dark_oak': ('#3e2a17', '#2a1b0e', '#6b4a2b', '#523822', '#5c4026', '#4f3620', '#2e1f11', ['#2a5e1c', '#336b22', '#224d16', '#3c7a29']),
+    'cherry': ('#3a2430', '#26171f', '#e3a8a8', '#c98a8e', '#e0a3a5', '#e8b8b4', '#b07e80', ['#f2a6c8', '#f7bdd6', '#e88cb6', '#ffd0e4']),
+    'mangrove': ('#5a3a2a', '#3e281d', '#a34a3c', '#86392f', '#9c4537', '#8f3a32', '#5e2520', ['#4f8a2a', '#5e9a33', '#3f7322', '#6aa83c']),
+}
+
+
+def log_side(name, base, stripe):
+    r = R(name)
+    im = new()
+    for x in range(S):
+        f = .82 if r.random() < .35 else 1.0
+        for y in range(S):
+            im.putpixel((x, y), shade(base, f + r.uniform(-.05, .05)))
+    for _ in range(5):
+        x, y = r.randrange(S), r.randrange(S)
+        for k in range(r.randint(3, 6)):
+            if name.startswith('birch'):
+                put(im, x + k, y, stripe)
+            else:
+                put(im, x, y + k, stripe)
+    return im
+
+
+def log_top(a, b, bark):
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x - 7.5, y - 7.5)
+            im.putpixel((x, y), hexc(bark if d > 6.6 else (a if int(d * 1.15) % 2 == 0 else b)))
+    return im
+
+
+def stripped_side(name, col):
+    r = R(name)
+    im = new()
+    for x in range(S):
+        f = 1.0 if x % 3 else .9
+        for y in range(S):
+            im.putpixel((x, y), shade(col, f + r.uniform(-.03, .03)))
+    return im
+
+
+def planks(name, base, seam):
+    r = R(name)
+    im = new()
+    offs = [0, 9, 4, 12]
+    for y in range(S):
+        row = y // 4
+        f = [1.0, .94, 1.04, .97][row]
+        for x in range(S):
+            c = shade(base, f + r.uniform(-.04, .04))
+            if y % 4 == 3 or x == offs[row]:
+                c = hexc(seam)
+            im.putpixel((x, y), c)
+    for _ in range(10):
+        x, y = r.randrange(S), r.randrange(S)
+        if y % 4 != 3:
+            for k in range(r.randint(2, 4)):
+                if (x + k) % S != offs[y // 4]:
+                    put(im, x + k, y, shade(base, .86))
+    return im
+
+
+def leaves(name, cols, holes):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            if r.random() >= holes:
+                im.putpixel((x, y), hexc(r.choice(cols)))
+    return im
+
+
+for w, (bark, stripe, ra, rb, strip, pl, seam, lv) in WOODS.items():
+    reg(f'{w}_log_side')(lambda w=w, bark=bark, stripe=stripe: log_side(w + '_log_side', bark, stripe))
+    reg(f'{w}_log_top')(lambda ra=ra, rb=rb, bark=bark: log_top(ra, rb, bark))
+    reg(f'stripped_{w}_log_side')(lambda w=w, strip=strip: stripped_side('s' + w, strip))
+    reg(f'stripped_{w}_log_top')(lambda ra=ra, rb=rb, strip=strip: log_top(ra, rb, shade(strip, .9)))
+    reg(f'{w}_planks')(lambda w=w, pl=pl, seam=seam: planks(w + '_planks', pl, seam))
+    reg(f'{w}_leaves')(lambda w=w, lv=lv: leaves(w + '_leaves', lv, .16))
+
+
+@reg('bamboo_log_side')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = '#5f9a2a' if x % 8 in (0, 7) else ('#7fbf3a' if x % 8 in (2, 3) else '#6fae33')
+            if y % 8 == 0:
+                c = '#4f8222'
+            im.putpixel((x, y), hexc(c))
+    return im
+
+
+reg('bamboo_log_top')(lambda: frame(noisy('bbt', '#d9c770', .04), '#6fae33', '#4f8222', 2))
+reg('stripped_bamboo_log_side')(lambda: stripped_side('sbamboo', '#d8c46a'))
+reg('stripped_bamboo_log_top')(lambda: frame(noisy('sbbt', '#e3d27e', .04), '#c9b358', '#a89240', 2))
+reg('bamboo_planks')(lambda: tiles('bamboo_planks', '#d8c46a', '#a89240'))
+
+
+# ---------- разное ----------
+@reg('bookshelf')
+def _():
+    r = R('bookshelf')
+    im = T['oak_planks']()
+    cols = ['#b5543a', '#3550b4', '#4c7a26', '#c9a227', '#8a3cbc', '#7a4e2d', '#1f9aa0']
+    for shelf in (1, 9):
+        x = 1
+        while x < 15:
+            c = r.choice(cols)
+            h = r.randint(4, 6)
+            w = r.choice([1, 2])
+            for dx in range(w):
+                for y in range(shelf + 6 - h, shelf + 6):
+                    if x + dx < 15:
+                        put(im, x + dx, y, shade(c, .9 if dx else 1.05))
+            x += w
+        for xx in range(S):
+            put(im, xx, shelf + 6, '#5e3f22')
+    return im
+
+
+@reg('workbench_top')
+def _():
+    im = planks('workbench_top', '#c49660', '#7a5530')
+    frame(im, '#5e3f22', '#5e3f22')
+    for y in range(4, 13):
+        put(im, 5, y, '#6b4a2b')
+    for x in range(3, 8):
+        put(im, x, 3, '#9a9ca0')
+        put(im, x, 4, '#7d7f83')
+    for x in range(9, 14):
+        for y in range(5, 11):
+            if x - 9 <= y - 5:
+                put(im, x, y, '#c9ccd1')
+    for y in range(9, 13):
+        put(im, 9, y, '#6b4a2b')
+        put(im, 10, y, '#6b4a2b')
+    return im
+
+
+@reg('workbench_side')
+def _():
+    im = planks('workbench_side', '#b98a54', '#7a5530')
+    for x in range(S):
+        for y in range(3):
+            put(im, x, y, '#5e3f22' if y == 2 else '#8a6235')
+    for y in range(3, S):
+        for x in range(3, 13):
+            im.putpixel((x, y), shade(get(im, x, y), .55))
+    for y in range(5, 9):
+        put(im, 8, y, '#c9ccd1')
+    return im
+
+
+@reg('furnace_side')
+def _():
+    return frame(cobbled('furnace', ['#8a8c90', '#7d7f83', '#95979b'], '#55575b', 12), '#a4a6aa', '#55575b')
+
+
+@reg('furnace_top')
+def _():
+    return frame(noisy('furnace_top', '#7d7f83', .05), '#95979b', '#55575b')
+
+
+@reg('furnace_front')
+def _():
+    im = T['furnace_side']()
+    for y in range(7, 13):
+        for x in range(4, 12):
+            put(im, x, y, '#1c1c1e' if y < 11 else '#ff8a2a' if (x + y) % 2 else '#ffd04a')
+    for x in range(3, 13):
+        put(im, x, 6, '#5a5c60')
+    return im
+
+
+@reg('chest_side')
+def _():
+    im = planks('chest_side', '#b07a3a', '#6e4520')
+    frame(im, '#6e4520', '#4e3015')
+    for x in range(S):
+        put(im, x, 5, '#4e3015')
+    return im
+
+
+reg('chest_top')(lambda: frame(planks('chest_top', '#b07a3a', '#6e4520'), '#6e4520', '#4e3015'))
+
+
+@reg('chest_front')
+def _():
+    im = T['chest_side']()
+    for y in range(4, 8):
+        for x in range(7, 9):
+            put(im, x, y, '#d8d8d8' if y > 4 else '#9a9ea4')
+    return im
+
+
+@reg('hay_side')
+def _():
+    r = R('hay')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = '#d8b43a' if (x + r.randint(0, 1)) % 3 else '#b8942a'
+            im.putpixel((x, y), shade(c, 1 + r.uniform(-.05, .05)))
+    for x in range(S):
+        put(im, x, 3, '#8a5a2e')
+        put(im, x, 12, '#8a5a2e')
+    return im
+
+
+reg('hay_top')(lambda: noisy('hay_top', '#d2ae38', .1, [('#b8942a', 18, 1), ('#ecd060', 10, 1)]))
+
+
+@reg('pumpkin_side')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = '#e07a1f' if x % 4 else '#b85f12'
+            if y in (0, 15):
+                c = shade(c, .85)
+            im.putpixel((x, y), hexc(c))
+    return im
+
+
+@reg('pumpkin_top')
+def _():
+    im = noisy('pumpkin_top', '#d9731c', .05)
+    for x in range(6, 10):
+        for y in range(6, 10):
+            put(im, x, y, '#6b8a2a' if (x + y) % 2 else '#4f6b1c')
+    return im
+
+
+@reg('melon_side')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            im.putpixel((x, y), hexc('#5f9a2a' if (x + (y // 4)) % 5 < 2 else '#86b83a'))
+    return im
+
+
+reg('melon_top')(lambda: frame(noisy('melon_top', '#86b83a', .06), '#5f9a2a', '#4f8222', 2))
+reg('glowstone')(lambda: cobbled('glowstone', ['#ffd46a', '#ffbf3a', '#fff0a8', '#e8a43a'], '#a8702a', 10))
+
+
+@reg('lamp')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x - 7.5, y - 7.5) / 10.6
+            im.putpixel((x, y), mix('#fff3b0', '#ffb04d', min(1, d)))
+    for i in range(S):
+        for (x, y) in [(i, 0), (i, 15), (0, i), (15, i), (i, 7), (7, i)]:
+            put(im, x, y, '#7a5530')
+    return im
+
+
+@reg('torch')
+def _():
+    im = new()
+    for y in range(6, 16):
+        put(im, 7, y, '#7a5530')
+        put(im, 8, y, '#5e3f22')
+    for (x, y) in [(7, 3), (8, 3), (6, 4), (7, 4), (8, 4), (9, 4), (6, 5), (7, 5), (8, 5), (9, 5), (7, 2)]:
+        put(im, x, y, '#ff9a2e')
+    for (x, y) in [(7, 4), (8, 4), (7, 5), (8, 5)]:
+        put(im, x, y, '#ffe066')
+    return im
+
+
+reg('cactus_side')(lambda: _cactus_side())
+reg('cactus_top')(lambda: _cactus_top())
+
+
+def _cactus_side():
+    r = R('cactus_side')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = '#4f9a3a'
+            if x in (2, 7, 12):
+                c = '#3c7d2b'
+            elif x in (3, 8, 13):
+                c = '#69b54f'
+            elif x in (0, 15):
+                c = '#2f6a22'
+            im.putpixel((x, y), shade(c, 1 + r.uniform(-.04, .04)))
+    for _ in range(10):
+        put(im, r.choice([1, 5, 10, 14]), r.randrange(S), '#f3ecc4')
+    return im
+
+
+def _cactus_top():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x - 7.5, y - 7.5)
+            im.putpixel((x, y), hexc('#2f6a22' if d > 7 else ('#5aa843' if d > 3 else '#4f9a3a')))
+    for (x, y) in [(7, 6), (8, 6), (6, 7), (9, 7), (6, 8), (9, 8), (7, 9), (8, 9)]:
+        put(im, x, y, '#ff7ab8')
+    for (x, y) in [(7, 7), (8, 7), (7, 8), (8, 8)]:
+        put(im, x, y, '#ffe066')
+    return im
+
+
+# ---------- растения ----------
+def stem(im, top=8):
+    for y in range(top, 16):
+        put(im, 7, y, '#3e8a2c')
+    for (x, y) in [(5, 11), (6, 11), (6, 12), (9, 12), (8, 12), (9, 13)]:
+        put(im, x, y, '#4fa83a')
+
+
+def tulip(petal, dark):
+    im = new()
+    stem(im)
+    for (x, y) in [(6, 3), (8, 3), (5, 4), (6, 4), (7, 4), (8, 4), (9, 4), (5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (6, 6), (7, 6), (8, 6), (7, 7)]:
+        put(im, x, y, petal)
+    for (x, y) in [(5, 5), (9, 5), (6, 6), (8, 6)]:
+        put(im, x, y, dark)
+    return im
+
+
+def daisy(petal, dark, center):
+    im = new()
+    stem(im)
+    for (x, y) in [(7, 2), (6, 3), (8, 3), (5, 4), (9, 4), (4, 5), (10, 5), (5, 6), (9, 6), (6, 7), (8, 7), (7, 8)]:
+        put(im, x, y, petal)
+    for (x, y) in [(6, 4), (8, 4), (5, 5), (9, 5), (6, 6), (8, 6), (7, 7), (7, 3)]:
+        put(im, x, y, dark)
+    for (x, y) in [(6, 5), (7, 5), (8, 5), (7, 4), (7, 6)]:
+        put(im, x, y, center)
+    return im
+
+
+reg('tulip_red')(lambda: tulip('#e8383d', '#b8262b'))
+reg('tulip_orange')(lambda: tulip('#f08a2b', '#c06a1a'))
+reg('tulip_pink')(lambda: tulip('#f4a6c6', '#d97aa3'))
+reg('tulip_white')(lambda: tulip('#f4f4f4', '#cfcfcf'))
+reg('daisy')(lambda: daisy('#ffffff', '#e0e0e0', '#f5c400'))
+reg('dandelion')(lambda: daisy('#ffd83a', '#e6b422', '#f0a000'))
+reg('cornflower')(lambda: daisy('#6aa8ff', '#3f7de0', '#1f3fa0'))
+reg('poppy')(lambda: daisy('#e02a2a', '#b01c1c', '#2a1a1a'))
+reg('bluebell')(lambda: tulip('#7a6aff', '#4f3fd0'))
+
+
+@reg('tall_grass')
+def _():
+    r = R('tall_grass')
+    im = new()
+    for _ in range(7):
+        x = r.uniform(2, 13)
+        lean = r.uniform(-.35, .35)
+        top = r.randint(3, 9)
+        col = r.choice(['#4fa83a', '#5fb84a', '#3e8a2c', '#6cc25a'])
+        for y in range(15, top, -1):
+            xx = int(x + lean * (15 - y))
+            if 0 <= xx < S:
+                put(im, xx, y, col)
+    return im
+
+
+@reg('fern')
+def _():
+    im = new()
+    for y in range(2, 16):
+        put(im, 7, y, '#3e7a2c')
+        w = max(0, min(5, (y - 2) // 2))
+        for k in range(1, w + 1):
+            if y % 2 == 0:
+                put(im, 7 - k, y - k // 2, '#4f9a3a')
+                put(im, 7 + k, y - k // 2, '#4f9a3a')
+    return im
+
+
+@reg('dead_bush')
+def _():
+    im = new()
+    for (x, y) in [(7, 15), (7, 14), (7, 13), (6, 12), (5, 11), (4, 10), (8, 12), (9, 11), (10, 10), (11, 9), (7, 12), (7, 11), (7, 10), (8, 9), (8, 8), (6, 9), (5, 8), (3, 9), (12, 8), (9, 7)]:
+        put(im, x, y, '#8a6a3a')
+    return im
+
+
+@reg('mushroom_red')
+def _():
+    im = new()
+    for y in range(10, 16):
+        put(im, 7, y, '#e8e0d0')
+        put(im, 8, y, '#d8d0c0')
+    for y in range(6, 10):
+        for x in range(4 + (9 - y) // 2, 12 - (9 - y) // 2):
+            put(im, x, y, '#d8262b')
+    for (x, y) in [(6, 7), (9, 8), (8, 6)]:
+        put(im, x, y, '#ffffff')
+    return im
+
+
+@reg('mushroom_brown')
+def _():
+    im = new()
+    for y in range(11, 16):
+        put(im, 7, y, '#e8e0d0')
+        put(im, 8, y, '#d8d0c0')
+    for y in range(8, 11):
+        for x in range(4, 12):
+            put(im, x, y, '#9a6a44' if y > 8 else '#b07e54')
+    return im
+
+
+# ---------- ферма ----------
+@reg('farmland_top')
+def _():
+    r = R('farmland')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = '#4a2e1a' if y % 4 in (0, 1) else '#6a4428'
+            im.putpixel((x, y), shade(c, 1 + r.uniform(-.08, .08)))
+    return im
+
+
+def wheat(stage):
+    r = R('wheat%d' % stage)
+    im = new()
+    top = [12, 9, 5, 2][stage]
+    col = ['#5fb84a', '#7fbf3a', '#b8b03a', '#d8b43a'][stage]
+    for x in range(1, 16, 3):
+        for y in range(top, 16):
+            put(im, x + (1 if y < top + 3 and stage == 3 else 0), y, col if y < 14 else '#4f8a2a')
+        if stage == 3:
+            for y in range(top, top + 4):
+                put(im, x + 1, y, '#e8c84a')
+    return im
+
+
+for _s in range(4):
+    reg('wheat_%d' % _s)(lambda _s=_s: wheat(_s))
+
+
+# ---------- Пекло ----------
+reg('pekelnik')(lambda: cracks(noisy('pekelnik', '#6e2a2a', .1, [('#8a3a36', 16, 2), ('#4e1a1c', 14, 1)]), 'pk', 4, .7))
+reg('pekel_bricks')(lambda: small_bricks('pekel_bricks', '#3a1a20', '#1e0c10', 8, 4))
+reg('red_pekel_bricks')(lambda: small_bricks('red_pekel_bricks', '#6e1a1a', '#3a0c0c', 8, 4))
+
+
+@reg('soul_sand')
+def _():
+    im = noisy('soul_sand', '#5a4434', .07, [('#3e2e22', 14, 1)])
+    r = R('ss')
+    for _ in range(3):
+        x, y = r.randrange(2, 12), r.randrange(2, 12)
+        for (dx, dy) in [(0, 0), (2, 0), (1, 2), (0, 3), (2, 3)]:
+            put(im, x + dx, y + dy, '#2a1e16')
+    return im
+
+
+reg('soul_soil')(lambda: noisy('soul_soil', '#4a3a2e', .07, [('#3a2c22', 16, 2), ('#5e4a3a', 8, 1)]))
+
+
+@reg('magma')
+def _():
+    im = noisy('magma', '#5a1e10', .08)
+    r = R('magma')
+    for _ in range(5):
+        x, y = r.randrange(S), r.randrange(S)
+        for k in range(r.randint(3, 7)):
+            put(im, x + k, y + (k % 3 == 0), '#ff7a1a' if k % 2 else '#ffb42a')
+    return im
+
+
+@reg('lava')
+def _():
+    r = R('lava')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            v = math.sin(x * .7 + math.sin(y * .5) * 2) * .5 + .5
+            im.putpixel((x, y), mix('#ff5a0a', '#ffc23a', v * .8 + r.uniform(0, .2)))
+    return im
+
+
+reg('blackstone')(lambda: cracks(noisy('blackstone', '#2c2830', .07, [('#3e3844', 14, 2), ('#1e1a22', 10, 1)]), 'bs', 3, .7))
+reg('blackstone_top')(lambda: noisy('blackstone_top', '#2e2a32', .05, [('#40394a', 10, 2)]))
+reg('polished_blackstone')(lambda: polished('polished_blackstone', '#35303a'))
+reg('blackstone_bricks')(lambda: small_bricks('blackstone_bricks', '#35303a', '#1c181f', 8, 4))
+reg('hell_quartz_ore')(lambda: ore_on(T['pekelnik'](), 'hq', '#f4ece0', '#d8ccbc', 5))
+reg('hell_gold_ore')(lambda: ore_on(T['pekelnik'](), 'hg', '#f5cf3a', '#c99a1a', 6))
+
+
+@reg('peklit_ore_side')
+def _():
+    im = noisy('peklit_ore_side', '#4a3a40', .08)
+    for y in range(S):
+        for x in range(S):
+            if math.hypot((x - 7.5) / 1.2, y - 7.5) < 4.5 and (x * 7 + y * 3) % 5 < 3:
+                put(im, x, y, '#7a5a68')
+    for x in range(S):
+        put(im, x, 0, '#2e2228')
+        put(im, x, 15, '#2e2228')
+    return im
+
+
+@reg('peklit_ore_top')
+def _():
+    im = noisy('peklit_ore_top', '#4a3a40', .08)
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x - 7.5, y - 7.5)
+            if 3 < d < 6 and int(d * 2) % 2 == 0:
+                put(im, x, y, '#6e5260')
+    return im
+
+
+@reg('portal')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            a = math.atan2(y - 7.5, x - 7.5)
+            d = math.hypot(x - 7.5, y - 7.5)
+            v = math.sin(a * 3 + d * .9) * .5 + .5
+            im.putpixel((x, y), mix('#ff3a1a', '#ffb43a', v)[:3] + (200,))
+    return im
+
+
+# ---------- предметы ----------
+def outline(im, col=(28, 24, 22, 255)):
+    out = im.copy()
+    for y in range(S):
+        for x in range(S):
+            if im.getpixel((x, y))[3] > 0:
+                continue
+            for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < S and 0 <= yy < S and im.getpixel((xx, yy))[3] > 0:
+                    out.putpixel((x, y), col)
+                    break
+    return out
+
+
+def seg_dist(px, py, ax, ay, bx, by):
+    vx, vy = bx - ax, by - ay
+    t = max(0, min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy)))
+    return math.hypot(px - ax - vx * t, py - ay - vy * t)
+
+
+def draw_seg(im, a, b, w, col, col2=None):
+    for y in range(S):
+        for x in range(S):
+            if seg_dist(x + .5, y + .5, *a, *b) <= w / 2:
+                im.putpixel((x, y), hexc(col2 if col2 and (x + y) % 3 == 0 else col))
+
+
+def fill_poly(im, pts, col, col2=None):
+    n = len(pts)
+    for y in range(S):
+        for x in range(S):
+            px, py = x + .5, y + .5
+            inside = False
+            j = n - 1
+            for i in range(n):
+                xi, yi = pts[i]
+                xj, yj = pts[j]
+                if (yi > py) != (yj > py) and px < (xj - xi) * (py - yi) / (yj - yi) + xi:
+                    inside = not inside
+                j = i
+            if inside:
+                im.putpixel((x, y), hexc(col2 if col2 and (x - y) % 5 == 0 else col))
+
+
+TIERS = {
+    'wood': ('#c49660', '#8a6235'),
+    'stone': ('#a4a6aa', '#6d6f73'),
+    'iron': ('#eef0f3', '#a9adb3'),
+    'diamond': ('#8ff5f2', '#3fbab6'),
+    'peklit': ('#6e5a68', '#3a2c36'),
+}
+
+
+def tool(kind, tier):
+    light, dark = TIERS[tier]
+    im = new()
+    if kind == 'sword':
+        draw_seg(im, (2.5, 13.5), (5, 11), 2.0, '#6b4a2b')
+        draw_seg(im, (5.5, 10.5), (13.5, 2.5), 2.2, light, dark)
+        draw_seg(im, (3.5, 9), (7, 12.5), 1.6, dark)
+        return outline(im)
+    draw_seg(im, (2.5, 13.5), (10.5, 5.5), 1.6, '#8a5a2e', '#a8743e')
+    if kind == 'pick':
+        pts = []
+        for i in range(15):
+            t = -3.8 + i * (7.6 / 14)
+            pts.append((11.2 + t * .707 - t * t * .1, 4.8 + t * .707 + t * t * .1))
+        for a, b in zip(pts, pts[1:]):
+            draw_seg(im, a, b, 1.9, light)
+        for a, b in zip(pts[3:-3], pts[4:-3]):
+            draw_seg(im, a, b, .8, dark)
+    elif kind == 'axe':
+        fill_poly(im, [(8.5, 8.5), (12.8, 4.2), (9.3, .6), (4.6, 4.3)], light, dark)
+        draw_seg(im, (9.8, 6.8), (12.6, 4.0), 1.4, dark)
+    elif kind == 'hoe':
+        draw_seg(im, (10.5, 5.5), (7.5, 2.5), 2.0, light)
+        draw_seg(im, (10.5, 5.5), (12.5, 3.5), 1.4, dark)
+    elif kind == 'spear':
+        im = new()
+        draw_seg(im, (1.5, 14.5), (11, 5), 1.4, '#8a5a2e', '#a8743e')
+        fill_poly(im, [(10, 4), (15, 1), (12, 6), (11.5, 7)], light, dark)
+        fill_poly(im, [(8.5, 5.5), (10.5, 3.5), (12.5, 7.5), (10.5, 9.5)], dark)
+        return outline(im)
+    elif kind == 'shovel':
+        for y in range(S):
+            for x in range(S):
+                if math.hypot(x + .5 - 12, y + .5 - 4) <= 2.9:
+                    put(im, x, y, light)
+        draw_seg(im, (11, 5), (13, 3), 1.0, dark)
+    return outline(im)
+
+
+def lump(name, a, b, c):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot((x + .5 - 8) / 5.5, (y + .5 - 8.5) / 4.6) + r.uniform(-.12, .12)
+            if d < 1:
+                im.putpixel((x, y), hexc(a if r.random() > .25 else b))
+    for (x, y) in [(6, 6), (7, 6), (9, 8)]:
+        put(im, x, y, c)
+    return outline(im)
+
+
+def bar(light, mid, dark):
+    im = new()
+    fill_poly(im, [(2, 11), (5, 6), (14, 6), (11, 11)], mid)
+    fill_poly(im, [(2, 11), (11, 11), (11, 13), (2, 13)], dark)
+    fill_poly(im, [(11, 11), (14, 6), (14, 8), (11, 13)], dark)
+    for x in range(6, 13):
+        put(im, x, 7, light)
+    return outline(im)
+
+
+def gem(a, b, c, d):
+    im = new()
+    fill_poly(im, [(8, 1.5), (13.5, 6), (8, 14.5), (2.5, 6)], a)
+    fill_poly(im, [(8, 1.5), (13.5, 6), (8, 6)], b)
+    fill_poly(im, [(8, 6), (13.5, 6), (8, 14.5)], c)
+    fill_poly(im, [(2.5, 6), (8, 6), (8, 14.5)], d)
+    return outline(im)
+
+
+def stick():
+    im = new()
+    draw_seg(im, (3, 13.5), (12.5, 4), 1.8, '#8a5a2e', '#a8743e')
+    return outline(im)
+
+
+IT['stick'] = stick
+IT['coal'] = lambda: lump('coal', '#2d2d30', '#4a4a50', '#6a6a72')
+IT['copper'] = lambda: bar('#ffc29a', '#e0884a', '#a85a2a')
+IT['iron'] = lambda: bar('#ffffff', '#d5d9de', '#9a9ea4')
+IT['gold'] = lambda: bar('#fff2a8', '#f2c230', '#c4941a')
+IT['diamond'] = lambda: gem('#8ff5f2', '#d6fffe', '#3fbab6', '#62d6d4')
+IT['emerald'] = lambda: gem('#3fd77a', '#a3f5c0', '#167a3e', '#22a85a')
+IT['quartz'] = lambda: gem('#f4ece0', '#ffffff', '#c9bfae', '#dcd2c2')
+IT['peklit'] = lambda: bar('#8a7484', '#5a4854', '#3a2c36')
+IT['seeds'] = lambda: outline(_seeds())
+IT['wheat'] = lambda: outline(_wheat_item())
+
+
+def _seeds():
+    im = new()
+    for (x, y) in [(5, 6), (9, 5), (7, 9), (11, 9), (4, 11), (8, 12), (10, 7), (6, 4)]:
+        put(im, x, y, '#6fa83a')
+        put(im, x, y + 1, '#4f7a22')
+    return im
+
+
+def _wheat_item():
+    im = new()
+    for i in range(3):
+        draw_seg(im, (5 + i * 2, 14), (6 + i * 3, 3), 1.0, '#c9a83a')
+        for y in range(3, 8):
+            put(im, 6 + i * 3 + (y % 2), y, '#e8c84a')
+    return im
+
+
+IT['portal_key'] = lambda: gem('#ff7a2a', '#ffd04a', '#b8320a', '#e0501a')
+for k in ['pick', 'axe', 'shovel', 'sword', 'hoe', 'spear']:
+    for t in TIERS:
+        IT[f'{t}_{k}'] = (lambda k=k, t=t: tool(k, t))
+
+ARMOR_SHAPES = {
+    'helmet': ["................", "................", "................", "....########....", "...##########...",
+               "..############..", "..############..", "..####....####..", "..###......###..", "..###......###..",
+               "..##........##..", "................", "................", "................", "................", "................"],
+    'chest': ["................", "..####....####..", ".######..######.", ".##############.", ".##############.",
+              "..############..", "...##########...", "...##########...", "...##########...", "...##########...",
+              "...##########...", "...##########...", "...##########...", "....########....", "................", "................"],
+    'legs': ["................", "................", "...##########...", "...##########...", "...##########...",
+             "...####..####...", "...####..####...", "...####..####...", "...####..####...", "...####..####...",
+             "...####..####...", "...####..####...", "...####..####...", "................", "................", "................"],
+    'boots': ["................", "................", "................", "................", "................",
+              "...###....###...", "...###....###...", "...###....###...", "...###....###...", "..####...####...",
+              ".#####..#####...", ".#####..#####...", "................", "................", "................", "................"],
+}
+ARMOR_COL = {'leather': '#e6ded2', 'iron': '#d5d9de', 'gold': '#f2c230', 'diamond': '#62d6d4', 'peklit': '#5a4854'}
+
+
+def armor(part, mat):
+    rows = ARMOR_SHAPES[part]
+    col = ARMOR_COL[mat]
+    im = new()
+    on = lambda x, y: 0 <= x < S and 0 <= y < S and rows[y][x] == '#'
+    for y in range(S):
+        for x in range(S):
+            if not on(x, y):
+                continue
+            f = 1.0
+            if not on(x, y - 1) or not on(x - 1, y):
+                f = 1.18
+            elif not on(x, y + 1) or not on(x + 1, y):
+                f = .78
+            im.putpixel((x, y), shade(col, f))
+    if mat == 'leather':  # строчка-шов
+        for y in range(S):
+            for x in range(S):
+                if on(x, y) and on(x, y - 1) and on(x, y + 1) and on(x - 1, y) and on(x + 1, y) and (x + y) % 4 == 0:
+                    im.putpixel((x, y), shade(col, .9))
+    return outline(im)
+
+
+for m in ARMOR_COL:
+    for p in ARMOR_SHAPES:
+        IT[f'{m}_{p}'] = (lambda m=m, p=p: armor(p, m))
+
+
+def round_fruit(body, dark, light):
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot((x + .5 - 8) / 5.5, (y + .5 - 9.5) / 5.2)
+            if d < 1:
+                im.putpixel((x, y), shade(body, 1.15 if d < .45 and x < 8 and y < 9 else (.82 if x > 10 or y > 12 else 1)))
+    put(im, 8, 3, '#5a3a1a')
+    put(im, 8, 2, '#5a3a1a')
+    put(im, 9, 2, '#4fa83a')
+    put(im, 10, 2, '#4fa83a')
+    put(im, 10, 1, '#3e8a2c')
+    put(im, 6, 6, light)
+    return outline(im)
+
+
+def meat(a, b):
+    im = new()
+    fill_poly(im, [(2, 8), (6, 3), (12, 3), (14, 8), (11, 13), (4, 13)], a)
+    draw_seg(im, (4, 10), (11, 6), 1.2, b)
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('bread', f)
+def _bread():
+    im = new()
+    fill_poly(im, [(1.5, 10), (3, 6), (8, 4.5), (13, 6), (14.5, 10), (13, 12), (3, 12)], '#d29a4a')
+    for x in (5, 8, 11):
+        draw_seg(im, (x - 1, 6.5), (x + 1, 8.5), 1, '#a8702a')
+    return outline(im)
+
+
+IT['apple'] = lambda: round_fruit('#d8302a', '#9a1c18', '#ff9a8a')
+IT['golden_apple'] = lambda: round_fruit('#f2c230', '#b8901a', '#fff2a8')
+IT['raw_meat'] = lambda: meat('#e07070', '#f4d0d0')
+IT['cooked_meat'] = lambda: meat('#8a4a24', '#c27a44')
+
+
+@lambda f: IT.__setitem__('melon_slice', f)
+def _melon():
+    im = new()
+    fill_poly(im, [(2, 4), (14, 4), (8, 14)], '#e8384a')
+    draw_seg(im, (2, 4), (14, 4), 1.6, '#4f9a3a')
+    for (x, y) in [(6, 6), (9, 7), (8, 9), (11, 6)]:
+        put(im, x, y, '#1c1c1c')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('mushroom_soup', f)
+def _soup():
+    im = new()
+    fill_poly(im, [(1.5, 7), (14.5, 7), (12, 13), (4, 13)], '#8a5a2e')
+    draw_seg(im, (2.5, 7.5), (13.5, 7.5), 1.4, '#c49a6a')
+    put(im, 6, 7, '#d8262b')
+    put(im, 9, 7, '#b07e54')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('leather', f)
+def _leather():
+    im = new()
+    fill_poly(im, [(2, 3), (6, 4), (10, 2), (14, 4), (13, 9), (14, 13), (9, 12), (5, 14), (2, 12), (3, 8)], '#a0663a')
+    for (x, y) in [(5, 6), (9, 8), (7, 10), (11, 5)]:
+        put(im, x, y, '#8a5530')
+    return outline(im)
+
+
+# --- блоки подземелий (шахты, Тёмный город) ---
+@reg('deep_moss')
+def _():
+    r = R('deep_moss')
+    im = noisy('deep_moss', '#0f2a30', .12)
+    for _ in range(26):
+        x, y = r.randrange(S), r.randrange(S)
+        put(im, x, y, r.choice(['#14414a', '#0b1f24', '#1a5560']))
+    for _ in range(5):
+        x, y = r.randrange(S), r.randrange(S)
+        put(im, x, y, '#4ff0e0')
+        put(im, x + 1, y, '#2ab8b0')
+    return im
+
+
+@reg('deep_lamp')
+def _():
+    r = R('deep_lamp')
+    im = new(hexc('#16343a'))
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x - 7.5, y - 7.5)
+            c = mix('#bffcf4', '#2fc6c0', min(1, d / 6.5))
+            if d < 6.5:
+                im.putpixel((x, y), shade(c, 1 + r.uniform(-.06, .06)))
+    frame(im, '#2a5a60', '#0b1c20')
+    for x in (4, 11):
+        for y in range(1, 15):
+            put(im, x, y, '#1d4a50' if y % 3 else '#0e2a2e')
+    return im
+
+
+@reg('cobweb')
+def _():
+    im = new()
+    col = (235, 235, 240, 220)
+    c = 7.5
+    for a in range(8):
+        ang = a * math.pi / 4
+        for t in range(0, 12):
+            x = int(round(c + math.cos(ang) * t * .7))
+            y = int(round(c + math.sin(ang) * t * .7))
+            if 0 <= x < S and 0 <= y < S:
+                im.putpixel((x, y), col)
+    for rad in (2.5, 4.5, 6.5):
+        for k in range(48):
+            ang = k / 48 * math.pi * 2
+            x = int(round(c + math.cos(ang) * rad))
+            y = int(round(c + math.sin(ang) * rad + math.sin(ang * 4) * .4))
+            if 0 <= x < S and 0 <= y < S:
+                im.putpixel((x, y), (220, 220, 228, 170))
+    return im
+
+
+@reg('rail')
+def _():
+    im = new()
+    for y in range(0, S, 3):
+        for x in range(1, 15):
+            im.putpixel((x, y), hexc('#7a5530' if x % 5 else '#5e3f22'))
+            if y + 1 < S:
+                im.putpixel((x, y + 1), hexc('#5e3f22'))
+    for y in range(S):
+        for x in (3, 12):
+            im.putpixel((x, y), hexc('#b8bcc4'))
+            im.putpixel((x + 1 if x == 3 else x - 1, y), hexc('#7d838c'))
+    return im
+
+
+def dye(col):
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot((x + .5 - 8) / 5, (y + .5 - 10) / 4.5)
+            if d < 1:
+                im.putpixel((x, y), shade(col, 1.2 if d < .4 and x < 8 else 1))
+    fill_poly(im, [(6, 3), (10, 3), (9, 6), (7, 6)], '#c8b8a0')
+    draw_seg(im, (5.5, 5.5), (10.5, 5.5), 1, '#8a6a4a')
+    return outline(im)
+
+
+for _c, _col in COLORS.items():
+    IT[f'dye_{_c}'] = (lambda col=_col: dye(col))
+
+if __name__ == '__main__':
+    os.makedirs(BDIR, exist_ok=True)
+    os.makedirs(IDIR, exist_ok=True)
+    saved = 0
+    for d, table in ((BDIR, T), (IDIR, IT)):
+        for name, fn in table.items():
+            path = os.path.join(d, name + '.png')
+            if os.path.exists(path) and not FORCE:
+                continue
+            fn().save(path)
+            saved += 1
+    # лист-превью
+    imgs = [Image.open(os.path.join(BDIR, n + '.png')).convert('RGBA') for n in T] + \
+           [Image.open(os.path.join(IDIR, n + '.png')).convert('RGBA') for n in IT]
+    cols = 20
+    rows = (len(imgs) + cols - 1) // cols
+    sheet = Image.new('RGBA', (cols * 52, rows * 52), (40, 44, 52, 255))
+    for i, im in enumerate(imgs):
+        big = im.resize((48, 48), Image.NEAREST)
+        sheet.paste(big, ((i % cols) * 52 + 2, (i // cols) * 52 + 2), big)
+    os.makedirs(os.path.join(ROOT, 'shots'), exist_ok=True)
+    sheet.save(os.path.join(ROOT, 'shots', 'textures.png'))
+    print('блоков:', len(T), 'предметов:', len(IT), 'нарисовано сейчас:', saved)
