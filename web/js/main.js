@@ -1,23 +1,25 @@
 // Кубокрафт — запуск игры и главный цикл.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.1.0';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.1.0';
-import { loadAtlas } from './atlas.js?v=0.1.0';
-import { makeMaterials } from './mesher.js?v=0.1.0';
-import { Gen, H, SEA } from './worldgen.js?v=0.1.0';
-import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.1.0';
-import { Player } from './player.js?v=0.1.0';
-import { Input, isTouch } from './input.js?v=0.1.0';
-import { UI } from './ui.js?v=0.1.0';
-import { Sky } from './sky.js?v=0.1.0';
-import { SFX } from './sfx.js?v=0.1.0';
-import { Items } from './items.js?v=0.1.0';
-import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.1.0';
-import { Net } from './net.js?v=0.1.0';
-import * as store from './storage.js?v=0.1.0';
-import { hashStr } from './noise.js?v=0.1.0';
-import { VERSION } from './version.js?v=0.1.0';
-import { structName } from './structures.js?v=0.1.0';
+import { G, DAY_LEN } from './g.js?v=0.2.2';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.2.2';
+import { loadAtlas } from './atlas.js?v=0.2.2';
+import { makeMaterials } from './mesher.js?v=0.2.2';
+import { Gen, H, SEA } from './worldgen.js?v=0.2.2';
+import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.2.2';
+import { Player } from './player.js?v=0.2.2';
+import { Input, isTouch } from './input.js?v=0.2.2';
+import { UI } from './ui.js?v=0.2.2';
+import { Sky } from './sky.js?v=0.2.2';
+import { SFX } from './sfx.js?v=0.2.2';
+import { Items } from './items.js?v=0.2.2';
+import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.2.2';
+import { Net } from './net.js?v=0.2.2';
+import * as store from './storage.js?v=0.2.2';
+import { hashStr } from './noise.js?v=0.2.2';
+import { VERSION } from './version.js?v=0.2.2';
+import { structName } from './structures.js?v=0.2.2';
+import { Stands } from './stands.js?v=0.2.2';
+import { Social } from './social.js?v=0.2.2';
 
 THREE.ColorManagement.enabled = false;
 const params = new URLSearchParams(location.search);
@@ -145,8 +147,11 @@ async function boot() {
   G.sky = new Sky(scene);
   G.items = new Items(scene, G.atlas);
   G.mobs = new Mobs(scene);
+  G.stands = new Stands(scene);
   G.input = new Input(canvas);
   G.net = new Net();
+  G.social = new Social();
+  G.ui.socialBadge();
   G.applySettings();
   addEventListener('pointerdown', () => { SFX.init(); SFX.setVolume(G.settings.vol, G.settings.music); }, { once: true });
   addEventListener('keydown', () => { SFX.init(); SFX.setVolume(G.settings.vol, G.settings.music); }, { once: true });
@@ -188,7 +193,8 @@ G.createWorld = async (st) => {
   const seedNum = /^-?\d+$/.test(seedStr) ? (+seedStr >>> 0) : hashStr(seedStr);
   const gen = new Gen(seedNum, st.type);
   const meta = {
-    id: 'w' + Date.now().toString(36), name: (st.name || 'Мир').slice(0, 32), seed: seedStr, seedNum, mode: st.mode, type: st.type,
+    id: 'w' + Date.now().toString(36), name: (st.name || 'Мир').slice(0, 32), seed: seedStr, seedNum, mode: st.hardcore ? 'survival' : st.mode, type: st.type,
+    diff: st.hardcore ? 'hard' : (st.diff || 'normal'), hardcore: !!st.hardcore,
     created: Date.now(), played: Date.now(), time: DAY_LEN * 0.03, spawn: gen.findSpawn(), player: null, dim: 'overworld', chests: {}, pending: {}, version: VERSION,
   };
   if (st.demo) { meta.id = 'demo'; G.demo = true; }
@@ -213,12 +219,8 @@ G.startWorld = async (id, metaIn) => {
   return true;
 };
 
-function starterKit(p) {
-  if (p.creative) {
-    const kit = ['grass', 'cobble', 'oak_planks', 'oak_log', 'glass', 'stone_bricks', 'torch', 'lamp', 'diamond_pick'];
-    kit.forEach((k, i) => { p.inv[i] = { k, n: ITEMS[k].stack }; });
-  }
-}
+// в творческом режиме руки пустые: все блоки берутся из инвентаря (E)
+function starterKit(p) { void p; }
 
 async function enterDim(dim) {
   const meta = G.meta;
@@ -268,7 +270,7 @@ function finishLoading() {
   G.ui.refresh();
   G.dressMe();
   if (!isTouch) G.input.lock();
-  if (!G.welcomed) { G.welcomed = true; G.ui.addChat(null, `Добро пожаловать в Кубокрафт! E — инвентарь, T — чат, /помощь — команды.`, true); }
+  if (!G.welcomed) { G.welcomed = true; G.ui.addChat(null, isTouch ? 'Добро пожаловать в Кубокрафт! Кнопка справа от вещей — инвентарь, «Чат» сверху — чат.' : 'Добро пожаловать в Кубокрафт! E — инвентарь, T — чат, /помощь — команды.', true); }
 }
 
 G.save = async () => {
@@ -293,7 +295,7 @@ G.exitWorld = async () => {
   for (const w of Object.values(G.dims)) w.dispose();
   G.dims = {}; G.world = null; G.meta = null; G.playing = false; G.guestChunks = null; G.demo = false;
   document.body.classList.remove('playing');
-  G.mobs.clear(); G.items.clear();
+  G.mobs.clear(); G.items.clear(); G.stands.clear();
   G.input.enabled = false; G.input.unlock();
   if (myAvatar) myAvatar.visible = false;
   G.ui.loading(null);
@@ -375,6 +377,8 @@ G.command = (line) => {
     G.time = (cur + 1) * DAY_LEN + v * DAY_LEN;
     if (G.net && G.net.role === 'host') G.net.send({ t: 'time', time: G.time });
     say('Время изменено');
+  } else if (G.meta.hardcore && ['режим', 'mode', 'gamemode', 'тп', 'tp', 'дай', 'give', 'время', 'time'].includes(c)) {
+    say('В хардкоре эта команда не работает — всё по-честному!');
   } else if (['режим', 'mode', 'gamemode'].includes(c)) {
     const m = /^(т|c|creative|1)/i.test(a[0] || '') ? 'creative' : 'survival';
     if (G.net && G.net.role === 'guest') return say('Режим меняет хозяин мира');
@@ -474,7 +478,7 @@ G.sendWorldTo = async () => {
   await G.save();
   const chests = {};
   for (const [d, w] of Object.entries(G.dims)) chests[d] = Object.fromEntries(w.chests);
-  n.send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
+  n.send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode === 'spectator' ? 'survival' : meta.mode, diff: meta.diff, hardcore: meta.hardcore, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
   for (const dim of ['overworld', 'hell']) {
     const map = G.dims[dim] ? G.dims[dim].modifiedChunks() : (G.demo ? new Map() : await store.loadChunks(meta.id, dim));
     for (const [k, v] of map) n.send({ t: 'ch', d: dim, k, data: b64(v) });
@@ -487,7 +491,7 @@ async function startGuest(buf) {
   if (G.playing) { for (const w of Object.values(G.dims)) w.dispose(); G.dims = {}; G.playing = false; }
   stopPanorama();
   G.guestChunks = buf.chunks;
-  G.meta = { id: 'guest', name: 'Мир друга', seed: m.seed, seedNum: m.seedNum, type: m.type, mode: m.mode, spawn: m.spawn, chests: buf.chests, pending: {}, time: m.time };
+  G.meta = { id: 'guest', name: 'Мир друга', seed: m.seed, seedNum: m.seedNum, type: m.type, mode: m.mode, diff: m.diff, hardcore: m.hardcore, spawn: m.spawn, chests: buf.chests, pending: {}, time: m.time };
   G.time = m.time;
   G.player = new Player();
   G.player.mode = m.mode;
@@ -552,6 +556,7 @@ function loop(now) {
     G.world.tick(dt, p.pos.x, p.pos.z);
   }
   G.world.update(p.pos.x, p.pos.z, dist, 7);
+  G.stands.update(dt);
   SFX.musicTick(dt);
 
   // камера

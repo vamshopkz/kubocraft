@@ -2,9 +2,11 @@
 //   out   — что получится (ключ предмета из blocks.js)
 //   n     — сколько штук (по умолчанию 1)
 //   need  — что нужно: { ключ: сколько }. '#planks' — любые доски, '#log' — любое бревно, '#stone' — любой булыжник
-//   at    — где делать: 'bench' — рядом с верстаком, 'furnace' — рядом с печью. Нет at — прямо в руках.
+//   at    — где делать: нет at — в руках (сетка 2×2 в инвентаре), 'bench' — верстак (сетка 3×3),
+//           'furnace' — печь, 'cutter' — камнерез, 'loom' — ткацкий станок, 'smith' — кузнечный стол.
+//   Коптильня делает еду из рецептов печи, плавильная печь — всё остальное из рецептов печи.
 // Новый рецепт — просто добавь строку в список.
-import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.1.0';
+import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.2.2';
 
 const R = [];
 const add = (out, need, n = 1, at) => R.push({ out, need, n, at });
@@ -21,7 +23,19 @@ add('workbench', { '#planks': 4 });
 add('torch', { stick: 1, coal: 1 }, 4);
 add('chest', { '#planks': 8 }, 1, 'bench');
 add('furnace', { '#stone': 8 }, 1, 'bench');
-add('bookshelf', { '#planks': 6, leather: 1 }, 1, 'bench');
+add('bookshelf', { '#planks': 6, book: 3 }, 1, 'bench');
+add('paper', { wheat: 3 }, 3);
+add('book', { paper: 3, leather: 1 });
+add('enchant_table', { book: 1, diamond: 2, obsidian: 4 }, 1, 'bench');
+add('anvil', { iron_block: 3, iron: 4 }, 1, 'bench');
+add('grindstone', { stick: 2, stone: 1, '#planks': 2 }, 1, 'bench');
+add('smithing_table', { iron: 2, '#planks': 4 }, 1, 'bench');
+add('stonecutter', { iron: 1, stone: 3 }, 1, 'bench');
+add('smoker', { furnace: 1, '#log': 4 }, 1, 'bench');
+add('blast_furnace', { furnace: 1, iron: 5, smooth_stone: 3 }, 1, 'bench');
+add('loom', { fluff_white: 2, '#planks': 2 }, 1, 'bench');
+add('barrel', { '#planks': 6, stick: 2 }, 1, 'bench');
+add('armor_stand', { stick: 6, stone: 1 }, 1, 'bench');
 add('lamp', { glass: 1, coal: 2 }, 1, 'bench');
 add('lamp', { glowstone: 1, '#planks': 1 }, 2, 'bench');
 
@@ -35,14 +49,15 @@ for (const [t, m] of Object.entries(MAT)) {
   add(`${t}_hoe`, { [m]: 2, stick: 2 }, 1, 'bench');
   add(`${t}_spear`, { [m]: 1, stick: 3 }, 1, 'bench');
 }
-for (const k of ['pick', 'axe', 'shovel', 'sword', 'hoe', 'spear']) add(`peklit_${k}`, { [`diamond_${k}`]: 1, peklit: 1 }, 1, 'bench');
+// назаритовые вещи — на кузнечном столе из алмазных (чары сохраняются)
+for (const k of ['pick', 'axe', 'shovel', 'sword', 'hoe', 'spear']) add(`peklit_${k}`, { [`diamond_${k}`]: 1, peklit: 1 }, 1, 'smith');
 
 // --- одежда ---
 const ARMOR_COST = [5, 8, 7, 4];
 for (const [m, mat] of [['leather', 'leather'], ['iron', 'iron'], ['gold', 'gold'], ['diamond', 'diamond']]) {
   ARMOR_PARTS.forEach((p, i) => add(`${m}_${p}`, { [mat]: ARMOR_COST[i] }, 1, 'bench'));
 }
-ARMOR_PARTS.forEach((p) => add(`peklit_${p}`, { [`diamond_${p}`]: 1, peklit: 1 }, 1, 'bench'));
+ARMOR_PARTS.forEach((p) => add(`peklit_${p}`, { [`diamond_${p}`]: 1, peklit: 1 }, 1, 'smith'));
 // покраска кожаной одежды: кожаная вещь + краска (цвет добавляется к вещи)
 for (const p of ARMOR_PARTS) for (const [c] of COLORS) R.push({ out: `leather_${p}`, need: { [`leather_${p}`]: 1, [`dye_${c}`]: 1 }, n: 1, color: c, dyeRecipe: true });
 
@@ -105,6 +120,8 @@ for (const m of ['coal', 'iron', 'gold', 'diamond', 'emerald', 'peklit']) {
   add(m, { [`${m}_block`]: 1 }, 9);
 }
 add('copper_block', { copper: 9 }, 1, 'bench');
+add('lapis_block', { lapis: 9 }, 1, 'bench');
+add('lapis', { lapis_block: 1 }, 9);
 add('copper', { copper_block: 1 }, 9);
 for (const p of ['', 'exposed_', 'weathered_', 'oxidized_']) add(`${p}cut_copper`, { [`${p}copper_block`]: 4 }, 4, 'bench');
 
@@ -145,6 +162,12 @@ for (const [c] of COLORS) {
   add(`glass_${c}`, { glass: 8, [`dye_${c}`]: 1 }, 8, 'bench');
 }
 
+// --- ткацкий станок: ковры и перекраска пуха ---
+for (const [c] of COLORS) {
+  add(`carpet_${c}`, { [`fluff_${c}`]: 2 }, 3, 'loom');
+  if (c !== 'white') add(`carpet_${c}`, { carpet_white: 8, [`dye_${c}`]: 1 }, 8, 'loom');
+}
+
 // --- еда ---
 add('bread', { wheat: 3 }, 1);
 add('hay', { wheat: 9 }, 1);
@@ -156,6 +179,20 @@ add('melon', { melon_slice: 9 });
 
 // --- Пекло ---
 add('portal_key', { obsidian: 4, diamond: 1 }, 1, 'bench');
+
+// --- камнерез: из одного каменного блока — ступенька, две плиты, кирпичи и т.п. (выгоднее верстака) ---
+{
+  const stoneLike = (k) => BY_KEY[k] && BY_KEY[k].tool === 'pick';
+  const cut = [];
+  for (const r of R) {
+    if (r.at !== 'bench') continue;
+    const keys = Object.keys(r.need);
+    if (keys.length !== 1 || keys[0][0] === '#' || !stoneLike(keys[0]) || !stoneLike(r.out)) continue;
+    const per = BY_KEY[r.out].shape === 'slab' ? 2 : BY_KEY[r.out].shape === 'stairs' ? 1 : Math.max(1, Math.round(r.n / r.need[keys[0]]));
+    cut.push({ out: r.out, need: { [keys[0]]: 1 }, n: per, at: 'cutter' });
+  }
+  R.push(...cut);
+}
 
 // теги: какие предметы подходят под '#…'
 export const TAGS = {

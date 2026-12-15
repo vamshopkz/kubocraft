@@ -1,9 +1,9 @@
 // Игра с другом без серверов: устройства находят друг друга по коду из 6 цифр
 // (через бесплатный «почтовый ящик» MQTT, только для знакомства), а дальше говорят напрямую (WebRTC):
 // блоки, движения, чат и ГОЛОС идут прямо от друга к другу.
-import { G } from './g.js?v=0.1.0';
+import { G } from './g.js?v=0.2.2';
 
-const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ROOT = 'kubocraft/v1/r/';
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -12,13 +12,20 @@ function strBytes(s) { const b = enc.encode(s); return [b.length >> 8, b.length 
 function varLen(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; out.push(d); } while (n > 0); return out; }
 function packet(type, body) { return new Uint8Array([type, ...varLen(body.length), ...body]); }
 
-class Link {
-  constructor(url, onMsg, onUp) { this.url = url; this.onMsg = onMsg; this.onUp = onUp; this.buf = new Uint8Array(0); this.ok = false; this.subs = new Set(); this.pid = 1; this.connect(); }
+// крошечный MQTT-клиент (только то, что нужно игре). will — «прощальное письмо», если вкладку закрыли
+export class Link {
+  constructor(url, onMsg, onUp, will) { this.url = url; this.onMsg = onMsg; this.onUp = onUp; this.will = will; this.buf = new Uint8Array(0); this.ok = false; this.subs = new Set(); this.pid = 1; this.connect(); }
   connect() {
     let ws;
     try { ws = new WebSocket(this.url, ['mqtt']); } catch { return this.retry(); }
     this.ws = ws; ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { const id = 'kc' + Math.random().toString(36).slice(2, 10); ws.send(packet(0x10, [...strBytes('MQTT'), 4, 0x02, 0, 60, ...strBytes(id)])); };
+    ws.onopen = () => {
+      const id = 'kc' + Math.random().toString(36).slice(2, 10);
+      const w = this.will;
+      const body = [...strBytes('MQTT'), 4, w ? 0x02 | 0x04 | 0x20 : 0x02, 0, 60, ...strBytes(id)];
+      if (w) { const m = enc.encode(JSON.stringify(w.msg)); body.push(...strBytes(w.topic), m.length >> 8, m.length & 255, ...m); }
+      ws.send(packet(0x10, body));
+    };
     ws.onmessage = (ev) => { const d = new Uint8Array(ev.data), b = new Uint8Array(this.buf.length + d.length); b.set(this.buf); b.set(d, this.buf.length); this.buf = b; this.parse(); };
     ws.onclose = () => { this.ok = false; clearInterval(this.ping); if (!this.closed) this.retry(); };
     ws.onerror = () => { try { ws.close(); } catch { /* */ } };
@@ -38,14 +45,19 @@ class Link {
         this.onUp && this.onUp();
       } else if (type === 3) {
         const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl)); let off = 2 + tl; if ((b[0] >> 1) & 3) off += 2;
-        try { this.onMsg(topic, JSON.parse(dec.decode(body.subarray(off)))); } catch { /* чужое */ }
+        const raw = body.subarray(off), retained = !!(b[0] & 1);
+        let m = null;
+        if (raw.length) { try { m = JSON.parse(dec.decode(raw)); } catch { continue; } }
+        try { this.onMsg(topic, m, retained); } catch (e) { console.warn(e); }
       }
     }
   }
   raw(p) { if (this.ok && this.ws && this.ws.readyState === 1) this.ws.send(p); }
   sendSub(t) { const id = (this.pid = (this.pid % 60000) + 1); this.raw(packet(0x82, [id >> 8, id & 255, ...strBytes(t), 0])); }
   sub(t) { this.subs.add(t); if (this.ok) this.sendSub(t); }
-  pub(t, obj) { this.raw(packet(0x30, [...strBytes(t), ...enc.encode(JSON.stringify(obj))])); }
+  // retain — письмо «лежит» в ящике, пока его не заменят; obj = null — стереть
+  pub(t, obj, retain) { this.raw(packet(retain ? 0x31 : 0x30, [...strBytes(t), ...(obj === null ? [] : enc.encode(JSON.stringify(obj)))])); }
+  unsub(t) { this.subs.delete(t); const id = (this.pid = (this.pid % 60000) + 1); this.raw(packet(0xA2, [id >> 8, id & 255, ...strBytes(t)])); }
 }
 
 export class Net {
@@ -87,9 +99,9 @@ export class Net {
   }
 
   // хозяин мира: показать код
-  host() {
+  host(code) {
     this.leave(true);
-    this.code = String(100000 + Math.floor(Math.random() * 900000));
+    this.code = code || String(100000 + Math.floor(Math.random() * 900000));
     this.role = 'host';
     for (const l of this.links_()) l.sub(ROOT + this.code + '/h');
     this.setState('wait');

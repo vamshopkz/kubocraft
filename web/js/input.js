@@ -1,7 +1,16 @@
 // Управление: клавиатура+мышь на компьютере, джойстик и кнопки на телефоне.
-import { G } from './g.js?v=0.1.0';
+import { G } from './g.js?v=0.2.2';
 
-export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// телефон/планшет — когда главный «указатель» палец. Ноутбук с сенсорным экраном считается компьютером.
+export const isTouch = matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && 'ontouchstart' in window);
+
+// колёсико мыши или тачпад? Тачпад даёт плавные мелкие шаги и сдвиги вбок.
+function isTrackpad(e) {
+  if (e.ctrlKey) return false;               // щипок — не трогаем
+  if (e.deltaX) return true;
+  if (e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0) return e.wheelDeltaY === -3 * e.deltaY || Math.abs(e.wheelDeltaY) % 120 !== 0;
+  return e.deltaMode === 0 && Math.abs(e.deltaY) < 40 && !Number.isInteger(e.deltaY);
+}
 
 export class Input {
   constructor(canvas) {
@@ -20,15 +29,31 @@ export class Input {
     addEventListener('keyup', (e) => this.onKey(e, false));
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (!this.locked && !isTouch) { this.lock(); return; }
+      if (!this.locked && !isTouch) { this.lock(); this.drag = { b: e.button }; return; }
       if (e.button === 0) { this.lmb = true; this.lmbP = true; }
       if (e.button === 2) { this.rmb = true; this.rmbP = true; }
       if (e.button === 1) { e.preventDefault(); G.ui && G.ui.pickBlock(); }
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.lmb = false; if (e.button === 2) this.rmb = false; });
-    addEventListener('mousemove', (e) => { if (this.locked) { this.mx += e.movementX; this.my += e.movementY; } });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.lmb = false; if (e.button === 2) this.rmb = false; this.drag = null; });
+    addEventListener('mousemove', (e) => {
+      // мышь «захвачена» — крутим камеру; не захвачена (браузер не дал) — крутим, пока кнопка зажата
+      if (this.locked || (this.drag && this.enabled && G.playing && !G.ui.anyOpen())) { this.mx += e.movementX; this.my += e.movementY; }
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    // два пальца по тачпаду — поворот камеры; колёсико мыши — выбор предмета
+    addEventListener('wheel', (e) => {
+      if (!this.enabled || !G.playing || G.ui.anyOpen() || isTouch) return;
+      e.preventDefault();
+      const pad = G.settings.pad !== false && isTrackpad(e);
+      if (pad) {
+        const k = 1.6 * (G.settings.padInv ? -1 : 1);
+        this.mx -= e.deltaX * k; this.my -= e.deltaY * k;
+        this.padT = performance.now();
+      } else if (performance.now() - (this.padT || 0) > 250) {
+        this.wheelAcc = (this.wheelAcc || 0) + e.deltaY;
+        if (Math.abs(this.wheelAcc) >= 30 || e.deltaMode) { this.wheel += Math.sign(this.wheelAcc); this.wheelAcc = 0; }
+      }
+    }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       if (!this.locked && this.enabled && G.playing && !G.ui.anyOpen()) G.ui.openPause();

@@ -1,8 +1,8 @@
 // Сборка чанка в 3D: только видимые грани, мягкие тени в углах, свет неба и от факелов/лавы.
 import * as THREE from 'three';
-import { BLOCKS } from './blocks.js?v=0.1.0';
-import { CS, H } from './worldgen.js?v=0.1.0';
-import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.1.0';
+import { BLOCKS } from './blocks.js?v=0.2.2';
+import { CS, H } from './worldgen.js?v=0.2.2';
+import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.2.2';
 
 const PW = CS + 2;
 const AO_LEVEL = [0.45, 0.65, 0.83, 1.0];
@@ -149,6 +149,7 @@ export function buildMesh(nb, atlas, opts = {}) {
   const pos = new Float32Array(12), uv = new Float32Array(8), lt = new Float32Array(12);
   const uvr = atlas.uv;
   const ox = ch.cx * CS, oz = ch.cz * CS;
+  const stands = [];
 
   for (let y = 0; y <= ch.top && y < H; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const pi = ((y * PW) + z + 1) * PW + x + 1;
@@ -158,6 +159,7 @@ export function buildMesh(nb, atlas, opts = {}) {
     const b = BLOCKS[id];
     if (!b || b.shape === 'none') continue;
     const st = v >> 12;
+    if (b.stand) stands.push([ox + x, y, oz + z, st & 3]);
     const buf = bufs[b.pass];
     const glow = b.light >= 10 ? 1 : 0;
 
@@ -241,7 +243,7 @@ export function buildMesh(nb, atlas, opts = {}) {
       }
     }
   }
-  return { solid: bufs.solid.geometry(), cutout: bufs.cutout.geometry(), trans: bufs.trans.geometry() };
+  return { solid: bufs.solid.geometry(), cutout: bufs.cutout.geometry(), trans: bufs.trans.geometry(), stands };
 }
 
 // материалы: свой простой шейдер (текстура × свет неба/факелов × тени + туман)

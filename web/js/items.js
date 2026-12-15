@@ -1,8 +1,9 @@
 // Вещи на земле, шарики опыта, брошенное копьё, крошки от сломанных блоков.
 import * as THREE from 'three';
-import { G } from './g.js?v=0.1.0';
-import { BLOCKS, ITEMS } from './blocks.js?v=0.1.0';
-import { collideBoxes } from './shapes.js?v=0.1.0';
+import { G } from './g.js?v=0.2.2';
+import { BLOCKS, ITEMS } from './blocks.js?v=0.2.2';
+import { collideBoxes } from './shapes.js?v=0.2.2';
+import { lvl } from './enchant.js?v=0.2.2';
 
 const solidAt = (x, y, z) => !!collideBoxes(G.world.getV(Math.floor(x), Math.floor(y), Math.floor(z)));
 
@@ -124,8 +125,9 @@ export class Items {
         e.vel.copy(pc).sub(e.pos).normalize().multiplyScalar(8);
         e.pos.addScaledVector(e.vel, dt);
         if (d < 0.8) {
-          if (e.kind === 'orb') { p.addXp(e.n); G.sfx.play('xp'); this.scene.remove(e.mesh); this.list.splice(i, 1); continue; }
-          const left = p.give(e.stack.k, e.stack.n, e.stack.c || e.stack.d ? { ...(e.stack.c ? { c: e.stack.c } : {}), ...(e.stack.d ? { d: e.stack.d } : {}) } : {});
+          if (e.kind === 'orb') { const left = p.mend(e.n); if (left) p.addXp(left); G.sfx.play('xp'); this.scene.remove(e.mesh); this.list.splice(i, 1); continue; }
+          const { k: _k, n: _n, ...extra } = e.stack;
+          const left = p.give(e.stack.k, e.stack.n, extra);
           G.sfx.play('pop');
           if (!left) { this.scene.remove(e.mesh); this.list.splice(i, 1); continue; }
           e.stack.n = left; e.wait = 1;
@@ -151,7 +153,7 @@ export class Items {
       e.stuck -= dt;
       if (e.stuck <= 0) {
         // копьё само возвращается в руку
-        if (!p.inv[e.slot]) p.inv[e.slot] = e.stack; else p.give(e.stack.k, 1, e.stack.d ? { d: e.stack.d } : {});
+        if (!p.inv[e.slot]) p.inv[e.slot] = e.stack; else { const { k: _k, n: _n, ...extra } = e.stack; p.give(e.stack.k, 1, extra); }
         G.sfx.play('pop');
         G.ui.refresh();
         return true;
@@ -163,8 +165,13 @@ export class Items {
     for (let s = 0; s < steps; s++) {
       e.pos.addScaledVector(e.vel, dt / steps);
       const m = G.mobs.at(e.pos, 0.4);
-      if (m) { G.mobs.hit(m, e.dmg, e.vel.clone().normalize()); e.stuck = 0.6; break; }
-      if (solidAt(e.pos.x, e.pos.y, e.pos.z)) { e.stuck = 0.8; G.sfx.play('hit', 'wood'); break; }
+      if (m) {
+        G.mobs.hit(m, e.dmg + 2.5 * lvl(e.stack, 'impale'), e.vel.clone().normalize());
+        // «Громовержец»: в цель бьёт молния
+        if (lvl(e.stack, 'thunder') && G.mobs.list.includes(m)) { m.hp -= 5; G.sfx.play('hit', 'stone'); G.ui.portalGlow(0.6); setTimeout(() => G.ui.portalGlow(0), 150); if (m.hp <= 0) G.mobs.kill(m); }
+        e.stuck = 0.6 / (1 + lvl(e.stack, 'loyal')); break;
+      }
+      if (solidAt(e.pos.x, e.pos.y, e.pos.z)) { e.stuck = 0.8 / (1 + lvl(e.stack, 'loyal')); G.sfx.play('hit', 'wood'); break; }
     }
     e.mesh.position.copy(e.pos);
     e.mesh.lookAt(e.pos.clone().add(e.vel));

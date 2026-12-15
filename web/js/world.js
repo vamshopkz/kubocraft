@@ -1,10 +1,11 @@
 // Мир: чанки вокруг игрока, чтение/запись блоков, сборка 3D, тики (рост, окисление меди, падение песка).
 import * as THREE from 'three';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.1.0';
-import { CS, H } from './worldgen.js?v=0.1.0';
-import { buildMesh } from './mesher.js?v=0.1.0';
-import { LIGHT } from './shapes.js?v=0.1.0';
-import { hash } from './noise.js?v=0.1.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.2.2';
+import { randomBook } from './enchant.js?v=0.2.2';
+import { CS, H } from './worldgen.js?v=0.2.2';
+import { buildMesh } from './mesher.js?v=0.2.2';
+import { LIGHT } from './shapes.js?v=0.2.2';
+import { hash } from './noise.js?v=0.2.2';
 
 export const key = (cx, cz) => cx + ',' + cz;
 const STONE = BY_KEY.stone.id, BEDROCK = BY_KEY.bedrock.id;
@@ -98,7 +99,7 @@ export class World {
     const lightChange = LIGHT[old & 4095] || LIGHT[id];
     if (lightChange) c.lights += (LIGHT[id] ? 1 : 0) - (LIGHT[old & 4095] ? 1 : 0);
     this.markDirty(x, z, lightChange);
-    if ((old & 4095) === BY_KEY.chest.id && id !== BY_KEY.chest.id) this.chests.delete(`${x},${y},${z}`);
+    if (BLOCKS[old & 4095].chest && id !== (old & 4095)) this.chests.delete(`${x},${y},${z}`);
     if (this.onSet && !opt.remote) this.onSet(x, y, z, v);
     if (!opt.noFall) this.checkFall(x, y, z);
     return true;
@@ -198,6 +199,7 @@ export class World {
   remesh(c, nb) {
     c.dirty = false;
     const g = buildMesh(nb, this.atlas, { noSky: this.dim === 'hell' });
+    c.stands = g.stands;
     for (const pass of ['solid', 'cutout', 'trans']) {
       let m = c.meshes[pass];
       if (m) { m.geometry.dispose(); }
@@ -290,7 +292,7 @@ export class World {
     const k = `${x},${y},${z}`;
     let s = this.chests.get(k);
     if (!s) {
-      s = new Array(27).fill(null);
+      s = new Array(BLOCKS[this.get(x, y, z) & 4095].chestSize || 27).fill(null);
       const h = hash(x, y, z, 42);
       if (this.isGeneratedChest(x, y, z)) {
         const st = this.gen.structureAt ? this.gen.structureAt(x, z, y) : null;
@@ -306,6 +308,14 @@ export class World {
           r = (Math.imul(r, 1103515245) + 12345) >>> 0;
           const [k2, mx] = LOOT[r % LOOT.length];
           s[(r >>> 8) % 27] = { k: k2, n: 1 + ((r >>> 16) % mx) };
+        }
+        // в тайниках, шахтах и Тёмном городе бывают книги чар — и редкие «клады», которых нет на столе
+        if (!(st && st.kind === 'village') && h % 3 !== 0) {
+          let q = h ^ 0x9e3779b9;
+          const rnd = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296);
+          s[13] = randomBook(rnd);
+          if (st && st.kind === 'city' && rnd() < 0.6) s[4] = randomBook(rnd);
+          s[22] = s[22] || { k: 'lapis', n: 2 + (h >>> 20) % 8 };
         }
       }
       this.chests.set(k, s);

@@ -1,0 +1,10 @@
+{
+  "name": "Кубокрафт",
+  "short_name": "Кубокрафт",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1d2b22",
+  "theme_color": "#1d2b22",
+  "icons": [{ "src": "textures/blocks/grass_side.png", "sizes": "16x16", "type": "image/png" }]
+}

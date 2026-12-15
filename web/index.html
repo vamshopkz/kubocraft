@@ -7,7 +7,10 @@
 <meta name="description" content="Кубокрафт — кубическая песочница: копай, строй, выживай вместе с другом прямо в браузере.">
 <title>Кубокрафт</title>
 <link rel="icon" href="textures/blocks/grass_side.png">
-<link rel="stylesheet" href="css/game.css?v=0.1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/game.css?v=0.2.2">
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -23,6 +26,7 @@
   </div>
 </div>
 <div id="screens"></div>
-<script type="module" src="js/main.js?v=0.1.0"></script>
+<div id="rotate"><div class="phone"></div><div>Поверни телефон боком —<br>в Кубокрафт играют горизонтально</div></div>
+<script type="module" src="js/main.js?v=0.2.2"></script>
 </body>
 </html>

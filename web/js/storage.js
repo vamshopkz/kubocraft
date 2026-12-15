@@ -72,7 +72,7 @@ export async function saveChunks(id, dim, map) {
 
 // настройки игры
 const SKEY = 'kubocraft.settings';
-export const DEFAULT_SETTINGS = { dist: 6, fov: 75, sens: 1, vol: 0.7, music: 0.4, showFps: false, nick: '', map: true, bob: true };
+export const DEFAULT_SETTINGS = { dist: 6, fov: 75, sens: 1, vol: 0.7, music: 0.4, showFps: false, nick: '', map: true, bob: true, pad: true, padInv: false };
 export function loadSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return { ...DEFAULT_SETTINGS }; }
 }

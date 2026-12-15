@@ -1,7 +1,7 @@
 // Генерация мира Кубокрафта: обычный мир (биомы, пещеры, руды, деревья) и Пекло.
-import { Simplex, rng, hash } from './noise.js?v=0.1.0';
-import { BY_KEY } from './blocks.js?v=0.1.0';
-import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.1.0';
+import { Simplex, rng, hash } from './noise.js?v=0.2.2';
+import { BY_KEY } from './blocks.js?v=0.2.2';
+import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.2.2';
 
 export const CS = 16;   // ширина чанка
 export const H = 128;   // высота мира
@@ -253,6 +253,7 @@ export class Gen {
     ore('iron_ore', 9, 6, 2, 64);
     ore('gold_ore', 4, 5, 2, 34);
     ore('diamond_ore', 2, 4, 1, 16);
+    ore('lapis_ore', 2, 5, 2, 34);
     blob(B.obsidian, 3, 4, 2, 11, isStone);
     // изумруды — только в горах
     const mid = this.column(cx * CS + 8, cz * CS + 8);

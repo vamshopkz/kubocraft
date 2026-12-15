@@ -25,7 +25,7 @@ export const ITEMS = {};
 export const CATS = [
   ['build', 'Стройка'], ['nature', 'Природа'], ['stairs', 'Ступеньки'], ['color', 'Цветные'],
   ['ores', 'Руды'], ['deco', 'Утварь'], ['plants', 'Растения'], ['hell', 'Пекло'],
-  ['tools', 'Инструменты'], ['armor', 'Одежда'], ['food', 'Еда'], ['items', 'Вещи'],
+  ['tools', 'Инструменты'], ['armor', 'Одежда'], ['food', 'Еда'], ['items', 'Вещи'], ['ench', 'Чары'],
 ];
 
 const DEF = {
@@ -45,7 +45,7 @@ function block(key, name, tex, opt = {}) {
   if (b.id !== 0) {
     ITEMS[key] = {
       key, name, block: b.id, stack: b.stack, cat: b.cat, tags: b.tags,
-      icon: ['cube', 'slab', 'stairs'].includes(b.shape) ? { cube: b.id } : { tex: b.tex.side },
+      icon: b.iconTex ? { tex: b.iconTex } : (['cube', 'slab', 'stairs'].includes(b.shape) || b.iconCube) ? { cube: b.id } : { tex: b.tex.side },
     };
   }
   return b;
@@ -167,7 +167,7 @@ block('iron_block', 'Железный блок', 'iron_block', { ...PICK(2, 5), 
 block('gold_block', 'Золотой блок', 'gold_block', { ...PICK(3, 3), cat: 'ores', sound: 'metal' });
 block('diamond_block', 'Алмазный блок', 'diamond_block', { ...PICK(3, 5), cat: 'ores', sound: 'metal' });
 block('emerald_block', 'Изумрудный блок', 'emerald_block', { ...PICK(3, 5), cat: 'ores', sound: 'metal' });
-block('peklit_block', 'Пеклитовый блок', 'peklit_block', { ...PICK(4, 50), cat: 'ores', sound: 'metal' });
+block('peklit_block', 'Назаритовый блок', 'peklit_block', { ...PICK(4, 50), cat: 'ores', sound: 'metal' });
 
 // --- дерево ---
 export const WOODS = [
@@ -232,7 +232,7 @@ block('polished_blackstone', 'Полированный чернокамень', 
 block('blackstone_bricks', 'Кирпичи из чернокамня', 'blackstone_bricks', { ...HELL, ...PICK(1, 2) });
 block('hell_quartz_ore', 'Пекельная кварцевая руда', 'hell_quartz_ore', { ...HELL, ...PICK(1, 3), drop: 'quartz', xp: 2 });
 block('hell_gold_ore', 'Пекельная золотая руда', 'hell_gold_ore', { ...HELL, ...PICK(1, 3), drop: 'gold', xp: 1 });
-block('peklit_ore', 'Пеклитовая руда', { top: 'peklit_ore_top', side: 'peklit_ore_side' }, { ...HELL, ...PICK(4, 30), drop: 'peklit', xp: 5 });
+block('peklit_ore', 'Назаритовая руда', { top: 'peklit_ore_top', side: 'peklit_ore_side' }, { ...HELL, ...PICK(4, 30), drop: 'peklit', xp: 5 });
 block('portal', 'Портал', 'portal', { ...HELL, solid: false, opaque: false, pass: 'trans', light: 11, hard: 0.2, drop: null, sound: 'glass', portal: true });
 
 // --- ступеньки и плиты ---
@@ -264,6 +264,23 @@ block('deep_lamp', 'Глубинный фонарь', 'deep_lamp', { hard: 0.5, 
 block('cobweb', 'Паутина', 'cobweb', { ...PLANT, cat: 'deco', hard: 2, tool: 'sword', drop: null, web: true });
 block('rail', 'Рельсы', 'rail', { solid: false, opaque: false, shape: 'carpet', pass: 'cutout', hard: 0.7, tool: 'pick', sound: 'metal', cat: 'deco' });
 
+// --- станки, чары, стойка для брони, ковры, лазурит (новые блоки — только в конец!) ---
+const STATION = { cat: 'deco', opaque: false, iconCube: true };
+block('enchant_table', 'Стол чар', { top: 'ench_top', side: 'ench_side', bottom: 'ench_bottom' }, { ...STATION, ...PICK(1, 5), shape: 'ench', station: 'enchant', light: 7 });
+block('anvil', 'Наковальня', { top: 'anvil_top', side: 'anvil_side' }, { ...STATION, ...PICK(1, 5), shape: 'anvil', station: 'anvil', sound: 'metal' });
+block('grindstone', 'Точило', { top: 'grind_top', side: 'grind_side' }, { ...STATION, ...PICK(1, 2), shape: 'grind', station: 'grind' });
+block('smithing_table', 'Кузнечный стол', { top: 'smith_top', side: 'smith_side', bottom: 'dark_oak_planks' }, { ...STATION, opaque: true, hard: 2.5, tool: 'axe', sound: 'wood', station: 'smith' });
+block('stonecutter', 'Камнерез', { top: 'cutter_top', side: 'cutter_side', bottom: 'smooth_stone' }, { ...STATION, ...PICK(1, 3.5), shape: 'cutter', station: 'cutter' });
+block('smoker', 'Коптильня', { top: 'smoker_top', side: 'smoker_side', front: 'smoker_front', bottom: 'smoker_top' }, { ...STATION, opaque: true, ...PICK(1, 3.5), rot: 'facing', station: 'smoker' });
+block('blast_furnace', 'Плавильная печь', { top: 'blast_top', side: 'blast_side', front: 'blast_front', bottom: 'blast_top' }, { ...STATION, opaque: true, ...PICK(1, 3.5), rot: 'facing', station: 'blast' });
+block('loom', 'Ткацкий станок', { top: 'loom_top', side: 'loom_side', front: 'loom_front', bottom: 'oak_planks' }, { ...STATION, opaque: true, hard: 2.5, tool: 'axe', sound: 'wood', rot: 'facing', station: 'loom' });
+block('barrel', 'Бочка', { top: 'barrel_top', side: 'barrel_side', bottom: 'barrel_top' }, { ...STATION, opaque: true, hard: 2.5, tool: 'axe', sound: 'wood', chest: true });
+block('armor_stand', 'Стойка для брони', 'oak_planks', { cat: 'deco', opaque: false, shape: 'stand', hard: 0.6, tool: 'axe', sound: 'wood', chest: true, chestSize: 4, stand: true, rot: 'facing', iconTex: 'items/armor_stand' });
+block('lapis_ore', 'Лазуритовая руда', 'lapis_ore', { ...PICK(2, 3), cat: 'ores', drop: 'lapis', xp: 3 });
+block('slate_lapis_ore', 'Сланцевая лазуритовая руда', 'slate_lapis_ore', { ...PICK(2, 4.5), cat: 'ores', drop: 'lapis', xp: 3 });
+block('lapis_block', 'Лазуритовый блок', 'lapis_block', { ...PICK(1, 3), cat: 'ores' });
+for (const [c, m] of COLORS) block(`carpet_${c}`, `${m} ковёр`, `fluff_${c}`, { solid: false, opaque: false, shape: 'carpet', hard: 0.1, sound: 'fluff', cat: 'color', iconCube: true });
+
 // ================== ПРЕДМЕТЫ ==================
 item('stick', 'Палка');
 item('coal', 'Уголь', { fuel: 8 });
@@ -273,9 +290,13 @@ item('gold', 'Золото');
 item('diamond', 'Алмаз');
 item('emerald', 'Изумруд');
 item('quartz', 'Кварц');
-item('peklit', 'Пеклит');
+item('peklit', 'Назарит');
 item('leather', 'Кожа');
 item('portal_key', 'Ключ Пекла', { stack: 1, use: 'portal' });
+item('lapis', 'Лазурит', { cat: 'ench' });
+item('paper', 'Бумага');
+item('book', 'Книга', { cat: 'ench' });
+item('ench_book', 'Зачарованная книга', { cat: 'ench', stack: 1 });
 
 // еда: food — сколько сытости, heal — сколько лечит
 item('apple', 'Яблоко', { cat: 'food', food: 4 });
@@ -289,11 +310,11 @@ item('mushroom_soup', 'Грибной суп', { cat: 'food', food: 6, stack: 1 
 // краски (из цветов) — красят пух, бетон, стекло, терракоту и кожаную одежду
 for (const [c, m, hex] of COLORS) item(`dye_${c}`, `${adj(m, 'f')} краска`, { dye: c, color: hex, texKey: `dye_${c}` });
 
-// инструменты: тир 1 дерево, 2 камень, 3 железо, 4 алмаз, 5 пеклит
+// инструменты: тир 1 дерево, 2 камень, 3 железо, 4 алмаз, 5 назарит
 export const TOOL_TIERS = [
   ['wood', 'Деревянная', 'Деревянный', 2, 60, 'Деревянное'], ['stone', 'Каменная', 'Каменный', 4, 130, 'Каменное'],
   ['iron', 'Железная', 'Железный', 6, 250, 'Железное'], ['diamond', 'Алмазная', 'Алмазный', 8, 1560, 'Алмазное'],
-  ['peklit', 'Пеклитовая', 'Пеклитовый', 10, 2030, 'Пеклитовое'],
+  ['peklit', 'Назаритовая', 'Назаритовый', 10, 2030, 'Назаритовое'],
 ];
 export const TOOL_KINDS = ['pick', 'axe', 'shovel', 'sword', 'hoe', 'spear'];
 TOOL_TIERS.forEach(([t, fem, masc, speed, dur, neut], i) => {
@@ -315,7 +336,7 @@ export const ARMOR = [
   ['iron', ['Железный шлем', 'Железный нагрудник', 'Железные поножи', 'Железные ботинки'], [2, 6, 5, 2], 200],
   ['gold', ['Золотой шлем', 'Золотой нагрудник', 'Золотые поножи', 'Золотые ботинки'], [2, 5, 3, 1], 100],
   ['diamond', ['Алмазный шлем', 'Алмазный нагрудник', 'Алмазные поножи', 'Алмазные ботинки'], [3, 8, 6, 3], 500],
-  ['peklit', ['Пеклитовый шлем', 'Пеклитовый нагрудник', 'Пеклитовые поножи', 'Пеклитовые ботинки'], [3, 8, 6, 3], 600],
+  ['peklit', ['Назаритовый шлем', 'Назаритовый нагрудник', 'Назаритовые поножи', 'Назаритовые ботинки'], [3, 8, 6, 3], 600],
 ];
 export const ARMOR_PARTS = ['helmet', 'chest', 'legs', 'boots'];
 for (const [m, names, pts, dur] of ARMOR) {

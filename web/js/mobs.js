@@ -1,10 +1,12 @@
 // Животные и монстры Кубокрафта (все свои): Пушок, Бурёнка, Курица, Житель, Тенёк, Огнёвка, Страж глубин.
 // Здесь же — фигурка игрока (для друга и вида со стороны).
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.1.0';
-import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.1.0';
-import { move, touching } from './physics.js?v=0.1.0';
-import { SEA, H } from './worldgen.js?v=0.1.0';
+import { G, DAY_LEN } from './g.js?v=0.2.2';
+import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.2.2';
+import { move, touching } from './physics.js?v=0.2.2';
+import { SEA, H } from './worldgen.js?v=0.2.2';
+import { lvl, armorMax } from './enchant.js?v=0.2.2';
+import { diff } from './player.js?v=0.2.2';
 
 const matCache = new Map();
 function mat(color, emissive) {
@@ -109,6 +111,21 @@ export function makeAvatar(look = {}) {
   g.userData = { head, armL, armR, legL, legR, armor: [], name };
   return g;
 }
+// стойка для брони: человечек из палочек, на него надевается одежда так же, как на игрока
+export function makeStand() {
+  const g = new THREE.Group();
+  const W = 0xb5874f, D = 0x8a6235;
+  const head = new THREE.Group(); head.position.y = 1.5;
+  head.add(box(0.12, 0.42, 0.12, W, 0, 0.21, 0));
+  g.add(head);
+  g.add(box(0.12, 0.8, 0.12, W, 0, 1.1, 0), box(0.8, 0.12, 0.12, D, 0, 1.44, 0), box(0.56, 0.1, 0.12, D, 0, 0.78, 0));
+  const limb = (x, y) => { const p = pivot(box(0.1, 0.68, 0.1, W, 0, -0.34, 0), x, y, 0); g.add(p); return p; };
+  const armL = limb(-0.37, 1.44), armR = limb(0.37, 1.44);
+  armL.rotation.x = armR.rotation.x = -0.15;
+  const legL = limb(-0.125, 0.75), legR = limb(0.125, 0.75);
+  g.userData = { head, armL, armR, legL, legR, armor: [] };
+  return g;
+}
 export function dressAvatar(av, armor) {
   const u = av.userData;
   for (const a of u.armor) a.parent.remove(a);
@@ -202,11 +219,14 @@ export class Mobs {
     return this.list.some((m) => m.pos.x + m.hw > x && m.pos.x - m.hw < x + 1 && m.pos.z + m.hw > z && m.pos.z - m.hw < z + 1 && m.pos.y + m.h > y && m.pos.y < y + 1);
   }
 
-  hit(m, dmg, dir) {
+  hit(m, dmg, dir, opt = {}) {
     if (m.hurt > 0.25) return;
     m.hp -= dmg;
     m.hurt = 0.5;
-    m.vel.x += dir.x * 6; m.vel.z += dir.z * 6; m.vel.y = 4;
+    const kb = 6 * (1 + (opt.kb || 0) * 0.8);
+    m.vel.x += dir.x * kb; m.vel.z += dir.z * kb; m.vel.y = 4;
+    if (opt.fire) m.burn = 4 * opt.fire;
+    if (opt.loot) m.loot = opt.loot;
     m.panic = 5;
     m.target = true;
     G.sfx.play(m.k.sound);
@@ -216,7 +236,8 @@ export class Mobs {
 
   kill(m) {
     const I = G.items;
-    const at = (k, n) => n > 0 && I.drop(m.pos.x, m.pos.y + 0.5, m.pos.z, { k, n });
+    const lootB = m.loot || 0;
+    const at = (k, n) => { n += lootB ? Math.floor(Math.random() * (lootB + 1)) : 0; if (n > 0) I.drop(m.pos.x, m.pos.y + 0.5, m.pos.z, { k, n }); };
     const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     switch (m.kind) {
       case 'fluff': at('fluff_' + (m.color || 'white'), r(1, 2)); at('raw_meat', r(0, 1)); break;
@@ -270,17 +291,26 @@ export class Mobs {
       const dx = p.pos.x - m.pos.x, dz = p.pos.z - m.pos.z, dy = p.pos.y - m.pos.y;
       const dist = Math.hypot(dx, dz);
       if (dist > 90 || !w.loaded(m.pos.x, m.pos.z)) { this.remove(m); continue; }
-      m.t += dt; m.hurt = Math.max(0, m.hurt - dt); m.cool = Math.max(0, m.cool - dt); m.panic = Math.max(0, m.panic - dt);
+      m.t += dt; m.hurt = Math.max(0, m.hurt - dt);
+      // горит от «Огненного клинка»
+      if (m.burn > 0) {
+        m.burn -= dt; m.burnT = (m.burnT || 0) + dt;
+        if (m.burnT > 1) { m.burnT = 0; m.hp -= 1; if (Math.random() < 0.5) G.ui.particles(m.pos.x, m.pos.y + m.h, m.pos.z, BLOCKS[BY_KEY.lava.id]); if (m.hp <= 0) { this.kill(m); continue; } }
+      }
+      m.cool = Math.max(0, m.cool - dt); m.panic = Math.max(0, m.panic - dt);
       if (m.baby && (m.baby += dt) > 120) { m.baby = 0; m.mesh.scale.setScalar(1); }
       // день: тенёк тает
       if (m.kind === 'shadow' && !night && m.pos.y > SEA - 4 && w.get(Math.floor(m.pos.x), Math.floor(m.pos.y + 1.5), Math.floor(m.pos.z)) === 0) { m.hp -= dt * 4; if (m.hp <= 0) { this.remove(m); continue; } }
       let tx = 0, tz = 0, spd = m.k.speed;
-      const chase = m.k.hostile && !p.dead && !p.creative && dist < (m.kind === 'guardian' ? (p.sneak ? 6 : 18) : 16) && Math.abs(dy) < 8;
+      const chase = m.k.hostile && !p.dead && !p.creative && !p.spectator && dist < (m.kind === 'guardian' ? (p.sneak ? 6 : 18) : 16) && Math.abs(dy) < 8;
       if (chase) {
         tx = dx / (dist || 1); tz = dz / (dist || 1);
         if (dist < m.hw + 0.9 && Math.abs(dy) < 1.8 && m.cool <= 0) {
           m.cool = 1.1;
-          p.damage(m.k.dmg, 'mob');
+          p.damage(m.k.dmg * diff().mob, 'mob');
+          // шипы на одежде ранят в ответ
+          const th = armorMax(p, 'thorns');
+          if (th && Math.random() < 0.15 * th) { m.hp -= 1 + Math.floor(Math.random() * 4); m.hurt = 0.5; if (m.hp <= 0) { this.kill(m); continue; } }
           p.vel.x += tx * 6; p.vel.z += tz * 6; p.vel.y = 4;
           G.sfx.play(m.k.sound);
         }

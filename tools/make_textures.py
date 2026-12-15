@@ -1112,9 +1112,16 @@ def tool(kind, tier):
     light, dark = TIERS[tier]
     im = new()
     if kind == 'sword':
-        draw_seg(im, (2.5, 13.5), (5, 11), 2.0, '#6b4a2b')
-        draw_seg(im, (5.5, 10.5), (13.5, 2.5), 2.2, light, dark)
-        draw_seg(im, (3.5, 9), (7, 12.5), 1.6, dark)
+        # рукоять, гарда и клинок с ОСТРЫМ треугольным кончиком
+        draw_seg(im, (2.2, 13.8), (5, 11), 2.0, '#6b4a2b')
+        put(im, 2, 13, '#8a6235')
+        w = 1.35
+        bx, by, tx, ty = 5.6, 10.4, 14.6, 1.4      # от гарды до кончика
+        sx, sy = tx - 3.0 * .707, ty + 3.0 * .707   # где клинок начинает сужаться
+        n = (w * .707, w * .707)
+        fill_poly(im, [(bx + n[0], by + n[1]), (sx + n[0], sy + n[1]), (tx, ty), (sx - n[0], sy - n[1]), (bx - n[0], by - n[1])], light)
+        draw_seg(im, (6.3, 9.7), (12.4, 3.6), .7, dark)
+        draw_seg(im, (3.4, 8.6), (7.4, 12.6), 1.7, dark)
         return outline(im)
     draw_seg(im, (2.5, 13.5), (10.5, 5.5), 1.6, '#8a5a2e', '#a8743e')
     if kind == 'pick':
@@ -1415,6 +1422,284 @@ def dye(col):
 
 for _c, _col in COLORS.items():
     IT[f'dye_{_c}'] = (lambda col=_col: dye(col))
+
+
+# ---------- станки, чары, лазурит, стойка (новое) ----------
+@reg('ench_top')
+def _():
+    im = noisy('ench_top', '#2a1f3a', .08)
+    frame(im, '#c43a3a', '#7a1f1f')
+    for x in range(1, 15):
+        put(im, x, 1, '#e8d24a')
+    # раскрытая книга
+    for y in range(5, 11):
+        for x in range(3, 13):
+            put(im, x, y, '#f3ead6' if x != 8 else '#b5a58a')
+    for y in range(6, 10, 2):
+        for x in (4, 5, 6, 10, 11, 12):
+            put(im, x, y, '#6a5a8a')
+    for x in range(3, 13):
+        put(im, x, 11, '#8a3030')
+    return im
+
+
+@reg('ench_side')
+def _():
+    im = noisy('ench_side', '#1b1426', .1, [('#3b2a5c', 8, 2)])
+    for x in range(S):
+        for y in range(0, 4):
+            put(im, x, y, '#b03030' if y < 3 else '#e8d24a')
+    for x in (2, 6, 10, 13):
+        put(im, x, 6, '#9a7aff')
+        put(im, x + 1, 9, '#6a4ad0')
+    return im
+
+
+reg('ench_bottom')(lambda: noisy('ench_bottom', '#1b1426', .1, [('#3b2a5c', 10, 2)]))
+
+
+@reg('anvil_top')
+def _():
+    im = noisy('anvil_top', '#5a5c62', .05)
+    frame(im, '#7a7c82', '#3a3c40')
+    for y in range(4, 12):
+        for x in range(3, 13):
+            put(im, x, y, shade('#6a6c72', 1 + ((x * 7 + y * 3) % 5) * .02))
+    for x in range(4, 12):
+        put(im, x, 7, '#8a8c92')
+    return im
+
+
+@reg('anvil_side')
+def _():
+    im = noisy('anvil_side', '#4a4c52', .06)
+    for x in range(S):
+        put(im, x, 0, '#6e7076')
+        put(im, x, 15, '#2a2c30')
+    return cracks(im, 'anvil', 2, .8)
+
+
+@reg('grind_side')
+def _():
+    im = noisy('grind_side', '#8a8c90', .05)
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x + .5 - 8, y + .5 - 8)
+            if d > 7.2:
+                put(im, x, y, '#6e4a2a')
+            elif d > 6.2:
+                put(im, x, y, '#6d6f73')
+            elif d < 1.5:
+                put(im, x, y, '#5a3a1a')
+    return im
+
+
+reg('grind_top')(lambda: frame(noisy('grind_top', '#8a8c90', .05), '#a4a6aa', '#5f6166'))
+
+
+@reg('smith_top')
+def _():
+    im = noisy('smith_top', '#3a3c42', .06)
+    frame(im, '#55575d', '#25272b')
+    for y in range(3, 13):
+        put(im, 5, y, '#6e4a2a')
+    for x in range(8, 13):
+        put(im, x, 4, '#9a9ca2')
+        put(im, x, 11, '#9a9ca2')
+    return im
+
+
+@reg('smith_side')
+def _():
+    im = planks('smith_side', '#4a2f1c', '#2e1c10')
+    for x in range(S):
+        for y in range(3):
+            put(im, x, y, '#3a3c42' if y < 2 else '#25272b')
+    for y in range(6, 12):
+        put(im, 3, y, '#8a8c92')
+        put(im, 12, y, '#8a8c92')
+    return im
+
+
+@reg('cutter_top')
+def _():
+    im = frame(noisy('cutter_top', '#9fa1a5', .03), '#b4b6ba', '#7c7e82')
+    for x in range(1, 15):
+        put(im, x, 7, '#5a5c60')
+        put(im, x, 8, '#d0d3d8' if x % 2 else '#a8abb0')
+    return im
+
+
+@reg('cutter_side')
+def _():
+    im = frame(noisy('cutter_side', '#9fa1a5', .03), '#b4b6ba', '#7c7e82')
+    for x in range(S):
+        put(im, x, 6, '#6e4a2a')
+    for x in range(3, 13):
+        put(im, x, 1, '#c9ccd1')
+        put(im, x, 2, '#9a9ca0' if x % 2 else '#c9ccd1')
+    return im
+
+
+def _stone_dev(name, base, front_glow=None):
+    im = frame(noisy(name, base, .05), shade(base, 1.2), shade(base, .65))
+    return im
+
+
+@reg('smoker_side')
+def _():
+    im = T['furnace_side']()
+    for x in range(S):
+        for y in range(0, 4):
+            put(im, x, y, '#5e3f22' if y < 3 else '#3e2a15')
+    return im
+
+
+@reg('smoker_top')
+def _():
+    im = frame(noisy('smoker_top', '#55575b', .05), '#6e7076', '#3a3c40')
+    for y in range(5, 11):
+        for x in range(5, 11):
+            put(im, x, y, '#2a2a2c')
+    return im
+
+
+@reg('smoker_front')
+def _():
+    im = T['smoker_side']()
+    for y in range(7, 13):
+        for x in range(4, 12):
+            put(im, x, y, '#1c1c1e' if y < 11 else '#ff8a2a' if (x + y) % 2 else '#ffd04a')
+    for x in range(3, 13):
+        put(im, x, 6, '#3e2a15')
+    return im
+
+
+@reg('blast_side')
+def _():
+    im = frame(noisy('blast_side', '#6e7076', .05), '#9a9ca2', '#3a3c40')
+    for x in range(S):
+        put(im, x, 5, '#3a3c40')
+        put(im, x, 10, '#3a3c40')
+    for y in range(S):
+        put(im, 8, y, '#55575d')
+    return im
+
+
+@reg('blast_top')
+def _():
+    im = frame(noisy('blast_top', '#55575b', .05), '#6e7076', '#3a3c40')
+    for y in range(4, 12):
+        for x in range(4, 12):
+            put(im, x, y, '#9a9ca2' if (x + y) % 4 == 0 else '#3a3c40')
+    return im
+
+
+@reg('blast_front')
+def _():
+    im = T['blast_side']()
+    for y in range(6, 13):
+        for x in range(4, 12):
+            put(im, x, y, '#1c1c1e' if y < 10 else '#ff6a1a' if (x + y) % 2 else '#ffb43a')
+    for y in range(6, 13):
+        put(im, 6, y, '#3a3c40')
+        put(im, 9, y, '#3a3c40')
+    return im
+
+
+@reg('loom_top')
+def _():
+    im = planks('loom_top', '#c49660', '#7a5530')
+    for y in range(S):
+        put(im, 4, y, '#ececec')
+        put(im, 7, y, '#c63a34')
+        put(im, 10, y, '#3550b4')
+    return im
+
+
+@reg('loom_side')
+def _():
+    im = planks('loom_side', '#b98a54', '#7a5530')
+    for y in range(2, 14):
+        put(im, 2, y, '#6e4a2a')
+        put(im, 13, y, '#6e4a2a')
+    return im
+
+
+@reg('loom_front')
+def _():
+    im = T['loom_side']()
+    for y in range(3, 12):
+        for x in range(4, 12):
+            put(im, x, y, ['#ececec', '#c63a34', '#f5cc33', '#3550b4'][(y // 2) % 4])
+    return im
+
+
+@reg('barrel_side')
+def _():
+    im = planks('barrel_side', '#8a6235', '#5e3f22')
+    for x in range(S):
+        for y in (2, 13):
+            put(im, x, y, '#3a3c40')
+    return im
+
+
+@reg('barrel_top')
+def _():
+    im = planks('barrel_top', '#9a7040', '#5e3f22')
+    frame(im, '#5e3f22', '#3e2a15', 2)
+    for y in range(6, 10):
+        for x in range(6, 10):
+            put(im, x, y, '#3e2a15')
+    return im
+
+
+reg('lapis_ore')(lambda: ore_on(T['stone'](), 'lapis', '#2a4ac4', '#5a7aff', 6))
+reg('slate_lapis_ore')(lambda: ore_on(T['slate_top'](), 'slate_lapis', '#2a4ac4', '#5a7aff', 6))
+reg('lapis_block')(lambda: gem_block('lapis_block', '#4a6ae0', '#2a4ac4', '#1f3596', '#3a5ad4', '#7a9aff', '#14256a'))
+
+
+IT['lapis'] = lambda: gem('#2a4ac4', '#7a9aff', '#14256a', '#3a5ad4')
+
+
+def _paper():
+    im = new()
+    fill_poly(im, [(3, 2), (13, 3), (12, 14), (2, 13)], '#f3ead6')
+    for y in (5, 7, 9, 11):
+        draw_seg(im, (4, y), (11, y + .4), .5, '#c9bfae')
+    return outline(im)
+
+
+def _book(cover, glow=False):
+    im = new()
+    fill_poly(im, [(3, 2), (12, 2), (12, 14), (3, 14)], cover)
+    for y in range(3, 14):
+        put(im, 12, y, '#f3ead6')
+    for y in range(2, 15):
+        put(im, 3, y, shade(cover, .7))
+    for x in range(5, 11):
+        put(im, x, 5, '#e8d24a')
+    if glow:
+        for (x, y) in [(6, 8), (9, 10), (7, 11), (10, 7)]:
+            put(im, x, y, '#e8b8ff')
+    return outline(im)
+
+
+IT['paper'] = _paper
+IT['book'] = lambda: _book('#8a3a2a')
+IT['ench_book'] = lambda: _book('#7a3ab8', True)
+
+
+def _stand():
+    im = new()
+    draw_seg(im, (8, 2), (8, 13), 1.4, '#b5874f')
+    draw_seg(im, (3.5, 5), (12.5, 5), 1.3, '#8a6235')
+    draw_seg(im, (5, 9.5), (11, 9.5), 1.0, '#8a6235')
+    fill_poly(im, [(3, 13), (13, 13), (13, 15), (3, 15)], '#9fa1a5')
+    return outline(im)
+
+
+IT['armor_stand'] = _stand
 
 if __name__ == '__main__':
     os.makedirs(BDIR, exist_ok=True)
