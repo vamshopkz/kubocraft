@@ -3,9 +3,9 @@
 //   nick/<ник>          — кто занял ник
 //   on/<id>             — в сети ли игрок (при закрытии вкладки ящик сам пишет «не в сети»)
 //   box/<кому>/<от кого> — заявка в друзья, ответ, приглашение в игру
-import { G } from './g.js?v=0.4.0';
-import { Link, BROKERS } from './net.js?v=0.4.0';
-import { saveSettings } from './storage.js?v=0.4.0';
+import { G } from './g.js?v=0.4.1';
+import { Link, BROKERS } from './net.js?v=0.4.1';
+import { saveSettings } from './storage.js?v=0.4.1';
 
 const ROOT = 'kubocraft/v1/';
 const LS = 'kc_social';

@@ -1,14 +1,14 @@
 // Животные и монстры Кубокрафта (все свои). Таблица всех существ — в mobdata.js, здесь — тела и поведение.
 // Здесь же — фигурка игрока (для друга и вида со стороны).
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.4.0';
-import { move, touching } from './physics.js?v=0.4.0';
-import { SEA, H } from './worldgen.js?v=0.4.0';
-import { lvl, armorMax } from './enchant.js?v=0.4.0';
-import { diff } from './player.js?v=0.4.0';
-import { MOBS } from './mobdata.js?v=0.4.0';
-import { addFx, fxL, tickFx } from './effects.js?v=0.4.0';
+import { G, DAY_LEN } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.4.1';
+import { move, touching } from './physics.js?v=0.4.1';
+import { SEA, H } from './worldgen.js?v=0.4.1';
+import { lvl, armorMax } from './enchant.js?v=0.4.1';
+import { diff } from './player.js?v=0.4.1';
+import { MOBS } from './mobdata.js?v=0.4.1';
+import { addFx, fxL, tickFx } from './effects.js?v=0.4.1';
 
 const matCache = new Map();
 function mat(color, emissive, alpha) {

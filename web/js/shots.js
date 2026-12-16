@@ -1,10 +1,10 @@
 // Снаряды Кубокрафта: стрелы, огненные шары, черепа Визора, взрывные зелья, эндер-жемчуг, Око Края, снежки, ветряные заряды.
 // Здесь же — облака оседающих зелий и драконьего огня.
 import * as THREE from 'three';
-import { G } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.0';
-import { addFx } from './effects.js?v=0.4.0';
-import { diff } from './player.js?v=0.4.0';
+import { G } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.1';
+import { addFx } from './effects.js?v=0.4.1';
+import { diff } from './player.js?v=0.4.1';
 
 // speed — скорость, grav — тяжесть, dmg — урон, life — сколько живёт, boom — взрыв, fx — эффект при попадании
 export const SHOT = {

@@ -17,8 +17,8 @@
 //   light  — светится (0..15)
 //   sound  — звук: stone, wood, dirt, grass, sand, snow, glass, fluff, metal
 
-import { MOBS } from './mobdata.js?v=0.4.0';
-import { BASES, WATER, potionVariants } from './potions.js?v=0.4.0';
+import { MOBS } from './mobdata.js?v=0.4.1';
+import { BASES, WATER, potionVariants } from './potions.js?v=0.4.1';
 
 export const BLOCKS = [];
 export const BY_KEY = {};

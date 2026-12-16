@@ -1,9 +1,9 @@
 // Механики блоков: динамит, клетки призыва, падающие блоки (песок, гравий, сухой бетон, наковальня), губка.
 import * as THREE from 'three';
-import { G } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY } from './blocks.js?v=0.4.0';
-import { boxesOf } from './shapes.js?v=0.4.0';
-import { MOBS } from './mobdata.js?v=0.4.0';
+import { G } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY } from './blocks.js?v=0.4.1';
+import { boxesOf } from './shapes.js?v=0.4.1';
+import { MOBS } from './mobdata.js?v=0.4.1';
 
 const texCache = new Map();
 function tex(name) {

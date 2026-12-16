@@ -1,16 +1,16 @@
 // Интерфейс Кубокрафта: меню, инвентарь и крафт, сундук, чат с голосом, мини-карта, полоски здоровья.
-import { G, DAY_LEN } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.0';
-import { RECIPES, TAGS } from './recipes.js?v=0.4.0';
-import { INV } from './player.js?v=0.4.0';
-import { isTouch } from './input.js?v=0.4.0';
-import { saveSettings } from './storage.js?v=0.4.0';
-import { VERSION } from './version.js?v=0.4.0';
-import { ServerList } from './net.js?v=0.4.0';
-import { BIOMES } from './worldgen.js?v=0.4.0';
-import { structName } from './structures.js?v=0.4.0';
-import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel, enchFor, enchOnly } from './enchant.js?v=0.4.0';
-import { fxName, FX } from './effects.js?v=0.4.0';
+import { G, DAY_LEN } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.1';
+import { RECIPES, TAGS } from './recipes.js?v=0.4.1';
+import { INV } from './player.js?v=0.4.1';
+import { isTouch } from './input.js?v=0.4.1';
+import { saveSettings } from './storage.js?v=0.4.1';
+import { VERSION } from './version.js?v=0.4.1';
+import { ServerList } from './net.js?v=0.4.1';
+import { BIOMES } from './worldgen.js?v=0.4.1';
+import { structName } from './structures.js?v=0.4.1';
+import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel, enchFor, enchOnly } from './enchant.js?v=0.4.1';
+import { fxName, FX } from './effects.js?v=0.4.1';
 
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs = {}, ...kids) {

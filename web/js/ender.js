@@ -2,9 +2,9 @@
 //
 // Как открыть портал: найти Крепость (бросать Око Края — оно летит в её сторону),
 // спуститься в комнату портала и вставить Око в каждую из 12 рамок. Тогда в середине откроется портал.
-import { G, DAY_LEN } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY } from './blocks.js?v=0.4.0';
-import { END_Y } from './worldgen.js?v=0.4.0';
+import { G, DAY_LEN } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY } from './blocks.js?v=0.4.1';
+import { END_Y } from './worldgen.js?v=0.4.1';
 
 // 12 рамок вокруг середины 3×3
 const RING = [];

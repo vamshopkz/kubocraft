@@ -1,11 +1,11 @@
 // Мир: чанки вокруг игрока, чтение/запись блоков, сборка 3D, тики (рост, окисление меди, падение песка).
 import * as THREE from 'three';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.0';
-import { randomBook } from './enchant.js?v=0.4.0';
-import { CS, H } from './worldgen.js?v=0.4.0';
-import { buildMesh } from './mesher.js?v=0.4.0';
-import { LIGHT } from './shapes.js?v=0.4.0';
-import { hash } from './noise.js?v=0.4.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.1';
+import { randomBook } from './enchant.js?v=0.4.1';
+import { CS, H } from './worldgen.js?v=0.4.1';
+import { buildMesh } from './mesher.js?v=0.4.1';
+import { LIGHT } from './shapes.js?v=0.4.1';
+import { hash } from './noise.js?v=0.4.1';
 
 export const key = (cx, cz) => cx + ',' + cz;
 const STONE = BY_KEY.stone.id, BEDROCK = BY_KEY.bedrock.id;

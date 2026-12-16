@@ -1,17 +1,18 @@
 // Собирает все картинки блоков и предметов в один большой лист (атлас) для видеокарты
 // и рисует значки для инвентаря.
 import * as THREE from 'three';
-import { BLOCKS, ITEMS, allTextureNames, COLORS } from './blocks.js?v=0.4.0';
-import { VERSION } from './version.js?v=0.4.0';
-import { boxesOf } from './shapes.js?v=0.4.0';
+import { BLOCKS, ITEMS, allTextureNames, COLORS } from './blocks.js?v=0.4.1';
+import { VERSION } from './version.js?v=0.4.1';
+import { boxesOf } from './shapes.js?v=0.4.1';
 
 const COLS = 32;
 
-function loadImg(src) {
+function loadImg(src, tries = 3) {
   return new Promise((res) => {
     const im = new Image();
     im.onload = () => res(im);
-    im.onerror = () => res(null);
+    // сайт иногда отвечает ошибкой сразу после выкладки — пробуем ещё раз
+    im.onerror = () => (tries > 1 ? setTimeout(() => loadImg(src + (src.includes('?') ? '&' : '?') + 'r=' + tries, tries - 1).then(res), 700) : res(null));
     im.src = src;
   });
 }

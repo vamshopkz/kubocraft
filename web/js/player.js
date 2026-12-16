@@ -1,12 +1,12 @@
 // Игрок: движение, здоровье, голод, воздух, инвентарь, одежда, ломание и установка блоков.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.4.0';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.0';
-import { move, touching } from './physics.js?v=0.4.0';
-import { unageKey } from './world.js?v=0.4.0';
-import { H } from './worldgen.js?v=0.4.0';
-import { lvl, armorLvl, armorMax } from './enchant.js?v=0.4.0';
-import { addFx, fxL, tickFx, clearFx } from './effects.js?v=0.4.0';
+import { G, DAY_LEN } from './g.js?v=0.4.1';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.1';
+import { move, touching } from './physics.js?v=0.4.1';
+import { unageKey } from './world.js?v=0.4.1';
+import { H } from './worldgen.js?v=0.4.1';
+import { lvl, armorLvl, armorMax } from './enchant.js?v=0.4.1';
+import { addFx, fxL, tickFx, clearFx } from './effects.js?v=0.4.1';
 
 // сложность мира: лёгкая / обычная / сложная (хардкор — всегда сложная)
 export const DIFF = { easy: { mob: 0.5, hunger: 0.7, starve: 10 }, normal: { mob: 1, hunger: 1, starve: 1 }, hard: { mob: 1.5, hunger: 1.2, starve: 0 } };

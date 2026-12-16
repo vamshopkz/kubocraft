@@ -1,7 +1,7 @@
 // Генерация мира Кубокрафта: обычный мир (биомы, пещеры, руды, деревья) и Пекло.
-import { Simplex, rng, hash } from './noise.js?v=0.4.0';
-import { BY_KEY } from './blocks.js?v=0.4.0';
-import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.4.0';
+import { Simplex, rng, hash } from './noise.js?v=0.4.1';
+import { BY_KEY } from './blocks.js?v=0.4.1';
+import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.4.1';
 
 export const CS = 16;   // ширина чанка
 export const H = 128;   // высота мира

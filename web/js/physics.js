@@ -1,6 +1,6 @@
 // Столкновения коробки (игрок, животные) с блоками мира.
-import { collideBoxes } from './shapes.js?v=0.4.0';
-import { BLOCKS } from './blocks.js?v=0.4.0';
+import { collideBoxes } from './shapes.js?v=0.4.1';
+import { BLOCKS } from './blocks.js?v=0.4.1';
 
 const EPS = 1e-4;
 

@@ -1,7 +1,7 @@
 // Чары Кубокрафта: стол чар, книги, наковальня, точило.
 // Чары хранятся прямо в вещи: { k: 'diamond_sword', n: 1, e: { sharp: 3, unbreak: 2 } }.
 // Новый чар — строка в ENCH: [название, макс. уровень, на что можно, группа-несовместимость].
-import { ITEMS } from './blocks.js?v=0.4.0';
+import { ITEMS } from './blocks.js?v=0.4.1';
 
 // на что можно: sword, axe, pick, shovel, hoe, spear, helmet, chest, legs, boots,
 //   tool (кирка/топор/лопата/мотыга), weapon (меч/топор), armor (вся одежда), dur (всё, что ломается),

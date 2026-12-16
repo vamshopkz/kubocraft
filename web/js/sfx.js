@@ -1,5 +1,5 @@
 // Звуки Кубокрафта — все придуманы прямо в коде (синтезатор), без чужих записей.
-import { G } from './g.js?v=0.4.0';
+import { G } from './g.js?v=0.4.1';
 
 let ctx = null, master = null, musicGain = null, noiseBuf = null;
 

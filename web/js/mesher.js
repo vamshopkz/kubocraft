@@ -1,8 +1,8 @@
 // Сборка чанка в 3D: только видимые грани, мягкие тени в углах, свет неба и от факелов/лавы.
 import * as THREE from 'three';
-import { BLOCKS } from './blocks.js?v=0.4.0';
-import { CS, H } from './worldgen.js?v=0.4.0';
-import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.4.0';
+import { BLOCKS } from './blocks.js?v=0.4.1';
+import { CS, H } from './worldgen.js?v=0.4.1';
+import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.4.1';
 
 const PW = CS + 2;
 const AO_LEVEL = [0.45, 0.65, 0.83, 1.0];

@@ -6,8 +6,8 @@
 //           'furnace' — печь, 'cutter' — камнерез, 'loom' — ткацкий станок, 'smith' — кузнечный стол, 'brew' — варочная стойка.
 //   Коптильня делает еду из рецептов печи, плавильная печь — всё остальное из рецептов печи.
 // Новый рецепт — просто добавь строку в список.
-import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.0';
-import { POTIONS, CORRUPT, potionVariants } from './potions.js?v=0.4.0';
+import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.1';
+import { POTIONS, CORRUPT, potionVariants } from './potions.js?v=0.4.1';
 
 const R = [];
 const add = (out, need, n = 1, at) => R.push({ out, need, n, at });

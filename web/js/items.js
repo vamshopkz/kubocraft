@@ -1,9 +1,9 @@
 // Вещи на земле, шарики опыта, брошенное копьё, крошки от сломанных блоков.
 import * as THREE from 'three';
-import { G } from './g.js?v=0.4.0';
-import { BLOCKS, ITEMS } from './blocks.js?v=0.4.0';
-import { collideBoxes } from './shapes.js?v=0.4.0';
-import { lvl } from './enchant.js?v=0.4.0';
+import { G } from './g.js?v=0.4.1';
+import { BLOCKS, ITEMS } from './blocks.js?v=0.4.1';
+import { collideBoxes } from './shapes.js?v=0.4.1';
+import { lvl } from './enchant.js?v=0.4.1';
 
 const solidAt = (x, y, z) => !!collideBoxes(G.world.getV(Math.floor(x), Math.floor(y), Math.floor(z)));
 
