@@ -1,6 +1,6 @@
 // Стойки для брони: показывают надетую на них одежду прямо в мире.
-import { G } from './g.js?v=0.2.2';
-import { makeStand, dressAvatar } from './mobs.js?v=0.2.2';
+import { G } from './g.js?v=0.3.0';
+import { makeStand, dressAvatar } from './mobs.js?v=0.3.0';
 
 export class Stands {
   constructor(scene) { this.scene = scene; this.models = new Map(); this.t = 0; }

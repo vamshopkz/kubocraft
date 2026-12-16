@@ -1,6 +1,6 @@
 // Формы блоков: из каких коробок состоит блок (для рисования и для столкновений).
 // Значение клетки мира: номер блока (0..4095) + состояние << 12 (поворот, верх/низ).
-import { BLOCKS } from './blocks.js?v=0.2.2';
+import { BLOCKS } from './blocks.js?v=0.3.0';
 
 export const ID = (v) => v & 4095;
 export const ST = (v) => v >> 12;
@@ -16,6 +16,24 @@ const ANVIL = P([[2, 0, 2, 14, 4, 14], [4, 4, 5, 12, 5, 11], [6, 5, 6, 10, 10, 1
 const GRIND = P([[0, 0, 6, 2, 13, 10], [14, 0, 6, 16, 13, 10], [2, 4, 2, 14, 16, 14]]);
 const CUTTER = P([[0, 0, 0, 16, 9, 16], [7.5, 9, 1, 8.5, 15, 15]]);
 const STAND = P([[2, 0, 2, 14, 1, 14]]);   // подставка; сама стойка — фигурка (stands.js)
+const LANTERN = P([[5, 0, 5, 11, 7, 11], [6, 7, 6, 10, 9, 10]]);
+const CAMPFIRE = P([[1, 0, 0, 15, 4, 16], [0, 3, 1, 16, 7, 15]]);
+const CAULDRON = P([[0, 3, 0, 16, 4, 16], [0, 4, 0, 16, 16, 2], [0, 4, 14, 16, 16, 16], [0, 4, 2, 2, 16, 14], [14, 4, 2, 16, 16, 14], [0, 0, 0, 4, 3, 4], [12, 0, 0, 16, 3, 4], [0, 0, 12, 4, 3, 16], [12, 0, 12, 16, 3, 16]]);
+// тонкая пластина у одной из сторон: 0 −z, 1 +x, 2 +z, 3 −x
+const SIDE = (t) => [[[0, 0, 0, 1, 1, t]], [[1 - t, 0, 0, 1, 1, 1]], [[0, 0, 1 - t, 1, 1, 1]], [[0, 0, 0, t, 1, 1]]];
+const LADDER = SIDE(1 / 16);
+const DOOR = SIDE(3 / 16);
+// забор: столб + перекладины к соседям (маска: 1 −z, 2 +x, 4 +z, 8 −x)
+const FENCE = [];
+for (let m = 0; m < 16; m++) {
+  const out = P([[6, 0, 6, 10, 16, 10]]);
+  const arm = (a, b) => { out.push(...P([a, b])); };
+  if (m & 1) arm([7, 6, 0, 9, 9, 6], [7, 12, 0, 9, 15, 6]);
+  if (m & 2) arm([10, 6, 7, 16, 9, 9], [10, 12, 7, 16, 15, 9]);
+  if (m & 4) arm([7, 6, 10, 9, 9, 16], [7, 12, 10, 9, 15, 16]);
+  if (m & 8) arm([0, 6, 7, 6, 9, 9], [0, 12, 7, 6, 15, 9]);
+  FENCE[m] = out;
+}
 const STAIRS = [];
 for (let up = 0; up < 2; up++) for (let f = 0; f < 4; f++) {
   const base = up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1];
@@ -35,6 +53,12 @@ export function boxesOf(b, st) {
     case 'grind': return GRIND;
     case 'cutter': return CUTTER;
     case 'stand': return STAND;
+    case 'lantern': return LANTERN;
+    case 'campfire': return CAMPFIRE;
+    case 'cauldron': return CAULDRON;
+    case 'ladder': return LADDER[st & 3];
+    case 'door': return DOOR[st & 4 ? (st + 1) & 3 : st & 3];    // открыта — повёрнута на четверть
+    case 'fence': return FENCE[st & 15];
     default: return FULL;
   }
 }
@@ -43,6 +67,7 @@ export function boxesOf(b, st) {
 export function collideBoxes(v) {
   const b = BLOCKS[v & 4095];
   if (!b || !b.solid) return null;
+  if (b.shape === 'fence') return FULL;
   return boxesOf(b, v >> 12);
 }
 

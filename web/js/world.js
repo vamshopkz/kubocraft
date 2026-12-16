@@ -1,11 +1,11 @@
 // Мир: чанки вокруг игрока, чтение/запись блоков, сборка 3D, тики (рост, окисление меди, падение песка).
 import * as THREE from 'three';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.2.2';
-import { randomBook } from './enchant.js?v=0.2.2';
-import { CS, H } from './worldgen.js?v=0.2.2';
-import { buildMesh } from './mesher.js?v=0.2.2';
-import { LIGHT } from './shapes.js?v=0.2.2';
-import { hash } from './noise.js?v=0.2.2';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.3.0';
+import { randomBook } from './enchant.js?v=0.3.0';
+import { CS, H } from './worldgen.js?v=0.3.0';
+import { buildMesh } from './mesher.js?v=0.3.0';
+import { LIGHT } from './shapes.js?v=0.3.0';
+import { hash } from './noise.js?v=0.3.0';
 
 export const key = (cx, cz) => cx + ',' + cz;
 const STONE = BY_KEY.stone.id, BEDROCK = BY_KEY.bedrock.id;
@@ -101,6 +101,9 @@ export class World {
     this.markDirty(x, z, lightChange);
     if (BLOCKS[old & 4095].chest && id !== (old & 4095)) this.chests.delete(`${x},${y},${z}`);
     if (this.onSet && !opt.remote) this.onSet(x, y, z, v);
+    // сухой бетон у воды твердеет
+    const nb = BLOCKS[id];
+    if (nb && nb.hardens && !opt.remote && this.nearWater(x, y, z)) { this.set(x, y, z, BY_KEY[nb.hardens].id, 0, { noFall: true }); return true; }
     if (!opt.noFall) this.checkFall(x, y, z);
     return true;
   }
@@ -119,7 +122,12 @@ export class World {
     }
   }
 
-  // песок и гравий падают
+  nearWater(x, y, z) {
+    const wid = BY_KEY.water.id;
+    return [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => this.get(x + a, y + b, z + c) === wid);
+  }
+
+  // песок, гравий, сухой бетон и наковальня падают
   checkFall(x, y, z) {
     const b = BLOCKS[this.get(x, y, z)];
     if (b && b.falls) this.fall(x, y, z);
@@ -135,6 +143,8 @@ export class World {
     }
     if (yy === y) return;
     const v = this.getV(x, y, z);
+    // в игре — летит по-настоящему (main.js подключает onFall)
+    if (this.onFall) { this.set(x, y, z, 0, 0); this.onFall(v, x, y, z); return; }
     this.set(x, y, z, 0, 0, { noFall: true });
     this.set(x, yy, z, v & 4095, v >> 12, { noFall: true });
     const up = BLOCKS[this.get(x, y + 1, z)];

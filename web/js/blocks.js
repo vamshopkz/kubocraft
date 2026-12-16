@@ -267,7 +267,7 @@ block('rail', 'Рельсы', 'rail', { solid: false, opaque: false, shape: 'car
 // --- станки, чары, стойка для брони, ковры, лазурит (новые блоки — только в конец!) ---
 const STATION = { cat: 'deco', opaque: false, iconCube: true };
 block('enchant_table', 'Стол чар', { top: 'ench_top', side: 'ench_side', bottom: 'ench_bottom' }, { ...STATION, ...PICK(1, 5), shape: 'ench', station: 'enchant', light: 7 });
-block('anvil', 'Наковальня', { top: 'anvil_top', side: 'anvil_side' }, { ...STATION, ...PICK(1, 5), shape: 'anvil', station: 'anvil', sound: 'metal' });
+block('anvil', 'Наковальня', { top: 'anvil_top', side: 'anvil_side' }, { ...STATION, ...PICK(1, 5), shape: 'anvil', station: 'anvil', sound: 'metal', falls: true, anvil: 0 });
 block('grindstone', 'Точило', { top: 'grind_top', side: 'grind_side' }, { ...STATION, ...PICK(1, 2), shape: 'grind', station: 'grind' });
 block('smithing_table', 'Кузнечный стол', { top: 'smith_top', side: 'smith_side', bottom: 'dark_oak_planks' }, { ...STATION, opaque: true, hard: 2.5, tool: 'axe', sound: 'wood', station: 'smith' });
 block('stonecutter', 'Камнерез', { top: 'cutter_top', side: 'cutter_side', bottom: 'smooth_stone' }, { ...STATION, ...PICK(1, 3.5), shape: 'cutter', station: 'cutter' });
@@ -280,6 +280,77 @@ block('lapis_ore', 'Лазуритовая руда', 'lapis_ore', { ...PICK(2, 
 block('slate_lapis_ore', 'Сланцевая лазуритовая руда', 'slate_lapis_ore', { ...PICK(2, 4.5), cat: 'ores', drop: 'lapis', xp: 3 });
 block('lapis_block', 'Лазуритовый блок', 'lapis_block', { ...PICK(1, 3), cat: 'ores' });
 for (const [c, m] of COLORS) block(`carpet_${c}`, `${m} ковёр`, `fluff_${c}`, { solid: false, opaque: false, shape: 'carpet', hard: 0.1, sound: 'fluff', cat: 'color', iconCube: true });
+
+// --- 0.3: ещё блоки (новые — сюда, в конец) ---
+const ANV = { ...STATION, ...PICK(1, 5), shape: 'anvil', station: 'anvil', sound: 'metal', falls: true };
+block('anvil_chipped', 'Надбитая наковальня', { top: 'anvil_top_1', side: 'anvil_side_1' }, { ...ANV, anvil: 1 });
+block('anvil_damaged', 'Треснувшая наковальня', { top: 'anvil_top_2', side: 'anvil_side_2' }, { ...ANV, anvil: 2 });
+block('polished_stone', 'Полированный камень', 'polished_stone', PICK(1, 1.5));
+block('prismarine', 'Морской камень', 'prismarine', PICK(1, 1.5));
+block('prismarine_bricks', 'Морской кирпич', 'prismarine_bricks', PICK(1, 1.5));
+block('dark_prismarine', 'Тёмный морской камень', 'dark_prismarine', PICK(1, 1.5));
+block('sea_lantern', 'Морской фонарь', 'sea_lantern', { hard: 0.3, sound: 'glass', light: 15, cat: 'deco' });
+block('sponge', 'Губка', 'sponge', { hard: 0.6, sound: 'fluff', sponge: true, cat: 'deco' });
+block('wet_sponge', 'Мокрая губка', 'wet_sponge', { hard: 0.6, sound: 'fluff', cat: 'deco' });
+block('slime_block', 'Блок слизи', 'slime_block', { opaque: false, pass: 'trans', cullSame: true, hard: 0, sound: 'fluff', bounce: true, cat: 'deco' });
+block('honey_block', 'Медовый блок', 'honey_block', { opaque: false, pass: 'trans', cullSame: true, hard: 0, sound: 'fluff', sticky: true, slow: 0.4, cat: 'deco' });
+block('honeycomb_block', 'Блок сот', 'honeycomb_block', { hard: 0.6, sound: 'fluff', cat: 'deco' });
+block('star_stone', 'Звёздный камень', 'star_stone', PICK(1, 3));
+block('star_stone_bricks', 'Звёздные кирпичи', 'star_stone_bricks', PICK(1, 3));
+block('purple_block', 'Пурпурный блок', 'purple_block', PICK(1, 1.5));
+block('purple_pillar', 'Пурпурная колонна', { top: 'purple_pillar_top', side: 'purple_pillar_side' }, { ...PICK(1, 1.5), rot: 'axis' });
+block('mycelium', 'Грибница', { top: 'mycelium_top', side: 'mycelium_side', bottom: 'dirt' }, { ...NAT, hard: 0.6, tool: 'shovel', drop: 'dirt', sound: 'grass' });
+block('red_mushroom_block', 'Шляпка красного гриба', 'red_mushroom_block', { ...NAT, hard: 0.2, tool: 'axe', sound: 'wood' });
+block('brown_mushroom_block', 'Шляпка бурого гриба', 'brown_mushroom_block', { ...NAT, hard: 0.2, tool: 'axe', sound: 'wood' });
+block('mushroom_stem', 'Ножка гриба', 'mushroom_stem', { ...NAT, hard: 0.2, tool: 'axe', sound: 'wood' });
+block('raw_iron_block', 'Блок сырого железа', 'raw_iron_block', { ...PICK(2, 5), cat: 'ores' });
+block('raw_gold_block', 'Блок сырого золота', 'raw_gold_block', { ...PICK(3, 5), cat: 'ores' });
+block('raw_copper_block', 'Блок сырой меди', 'raw_copper_block', { ...PICK(2, 5), cat: 'ores' });
+export const CORALS = [['blue', 'Синий'], ['pink', 'Розовый'], ['purple', 'Фиолетовый'], ['red', 'Красный'], ['yellow', 'Жёлтый']];
+for (const [c, m] of CORALS) block(`coral_${c}`, `${m} коралловый блок`, `coral_${c}`, { ...PICK(1, 1.5), cat: 'nature', drop: `dead_coral_${c}` });
+for (const [c, m] of CORALS) block(`dead_coral_${c}`, `Мёртвый ${m.toLowerCase()} коралловый блок`, `dead_coral_${c}`, { ...PICK(1, 1.5), cat: 'nature' });
+block('hell_wart_block', 'Блок пекельного нароста', 'hell_wart_block', { hard: 1, tool: 'hoe', sound: 'grass', cat: 'hell' });
+block('blue_wart_block', 'Блок синего нароста', 'blue_wart_block', { hard: 1, tool: 'hoe', sound: 'grass', cat: 'hell' });
+block('shroomlight', 'Светогриб', 'shroomlight', { hard: 1, sound: 'grass', light: 15, cat: 'hell' });
+block('crying_obsidian', 'Плачущий обсидиан', 'crying_obsidian', { ...PICK(4, 50), light: 10, cat: 'hell' });
+block('bone_block', 'Костяной блок', { top: 'bone_block_top', side: 'bone_block_side' }, { ...PICK(1, 2), rot: 'axis', cat: 'build' });
+block('dried_kelp_block', 'Блок сушёных водорослей', { top: 'kelp_block_top', side: 'kelp_block_side' }, { hard: 0.5, sound: 'grass', cat: 'nature' });
+block('red_ore', 'Красная руда', 'red_ore', { ...PICK(3, 3), cat: 'ores', drop: 'red_dust', dropN: [4, 5], xp: 3 });
+block('slate_red_ore', 'Сланцевая красная руда', 'slate_red_ore', { ...PICK(3, 4.5), cat: 'ores', drop: 'red_dust', dropN: [4, 5], xp: 3 });
+block('red_dust_block', 'Блок красной пыли', 'red_dust_block', { ...PICK(1, 5), cat: 'ores', light: 4 });
+block('carved_pumpkin', 'Вырезанная тыква', { top: 'pumpkin_top', side: 'pumpkin_side', front: 'carved_pumpkin' }, { hard: 1, tool: 'axe', sound: 'wood', rot: 'facing', cat: 'plants' });
+block('jack_lantern', 'Тыква-светильник', { top: 'pumpkin_top', side: 'pumpkin_side', front: 'jack_lantern' }, { hard: 1, tool: 'axe', sound: 'wood', rot: 'facing', light: 15, cat: 'deco' });
+block('beehive', 'Улей', { top: 'beehive_top', side: 'beehive_side', front: 'beehive_front' }, { hard: 0.6, tool: 'axe', sound: 'wood', rot: 'facing', cat: 'deco' });
+block('target', 'Мишень', { top: 'target_top', side: 'target_side' }, { hard: 0.5, tool: 'hoe', sound: 'grass', cat: 'deco' });
+block('lodestone', 'Магнитный камень', { top: 'lodestone_top', side: 'lodestone_side' }, { ...PICK(1, 3.5), cat: 'deco' });
+block('note_block', 'Нотный блок', 'note_block', { hard: 0.8, tool: 'axe', sound: 'wood', note: true, cat: 'deco' });
+block('jukebox', 'Проигрыватель', { top: 'jukebox_top', side: 'jukebox_side' }, { hard: 2, tool: 'axe', sound: 'wood', jukebox: true, cat: 'deco' });
+block('tnt', 'Динамит', { top: 'tnt_top', side: 'tnt_side', bottom: 'tnt_bottom' }, { hard: 0, sound: 'grass', tnt: true, cat: 'deco' });
+block('spawner', 'Клетка призыва', 'spawner', { opaque: false, pass: 'cutout', ...PICK(1, 5), drop: null, sound: 'metal', spawner: true, cat: 'deco', iconCube: true });
+block('beacon', 'Маяк', { top: 'beacon_top', side: 'beacon_side', bottom: 'obsidian' }, { opaque: false, pass: 'trans', hard: 3, sound: 'glass', light: 15, cat: 'deco' });
+block('copper_grate', 'Медная решётка', 'copper_grate', { opaque: false, pass: 'cutout', ...PICK(2, 3), sound: 'metal', cat: 'ores' });
+block('copper_bulb', 'Медная лампа', 'copper_bulb', { ...PICK(2, 3), sound: 'metal', light: 15, cat: 'ores' });
+block('reinforced_slate', 'Укреплённый сланец', { top: 'reinforced_slate_top', side: 'reinforced_slate_side' }, { hard: Infinity, drop: null, cat: 'build' });
+block('lantern', 'Фонарь', 'lantern', { opaque: false, pass: 'cutout', shape: 'lantern', ...PICK(1, 3.5), sound: 'metal', light: 15, cat: 'deco', iconTex: 'items/lantern' });
+block('soul_lantern', 'Синий фонарь', 'soul_lantern', { opaque: false, pass: 'cutout', shape: 'lantern', ...PICK(1, 3.5), sound: 'metal', light: 10, cat: 'deco', iconTex: 'items/soul_lantern' });
+block('campfire', 'Костёр', { top: 'campfire_top', side: 'campfire_side' }, { opaque: false, pass: 'cutout', shape: 'campfire', hard: 2, tool: 'axe', sound: 'wood', light: 15, hurts: 1, cat: 'deco', iconTex: 'items/campfire' });
+block('cauldron', 'Котёл', { top: 'cauldron_top', side: 'cauldron_side', bottom: 'cauldron_bottom' }, { opaque: false, shape: 'cauldron', ...PICK(1, 2), sound: 'metal', cat: 'deco', iconCube: true });
+block('ladder', 'Лестница', 'ladder', { solid: false, opaque: false, pass: 'cutout', shape: 'ladder', hard: 0.4, tool: 'axe', sound: 'wood', climb: true, cat: 'deco' });
+for (const [d, n, tex, hard, tool, snd] of [['oak_door', 'Дубовая дверь', 'oak_door', 3, 'axe', 'wood'], ['iron_door', 'Железная дверь', 'iron_door', 5, 'pick', 'metal']]) {
+  block(d, n, { top: `${tex}_bottom`, side: `${tex}_bottom`, bottom: `${tex}_bottom` }, { opaque: false, pass: 'cutout', shape: 'door', hard, tool, sound: snd, door: 'lo', cat: 'deco', iconTex: `items/${d}` });
+  block(`${d}_top`, n, { top: `${tex}_top`, side: `${tex}_top`, bottom: `${tex}_top` }, { opaque: false, pass: 'cutout', shape: 'door', hard, tool, sound: snd, door: 'hi', drop: d, hidden: true, cat: 'deco' });
+}
+for (const [w, n] of WOODS) block(`${w}_fence`, `${n.replace(/ое(?=\s|$)/g, 'ый')} забор`, `${w}_planks`, { opaque: false, shape: 'fence', hard: 2, tool: 'axe', sound: 'wood', fence: true, cat: 'deco', iconCube: true, tags: ['fence'] });
+for (const [c, m] of COLORS) block(`powder_${c}`, `${m} сухой бетон`, `powder_${c}`, { hard: 0.5, tool: 'shovel', sound: 'sand', falls: true, hardens: `concrete_${c}`, cat: 'color' });
+for (const [c, m] of COLORS) block(`glazed_${c}`, `${adj(m, 'f')} глазурованная терракота`, `glazed_${c}`, { ...PICK(1, 1.4), rot: 'facing', cat: 'color', tex2: true });
+const STAIRS2 = ['polished_stone', 'prismarine', 'prismarine_bricks', 'dark_prismarine', 'star_stone_bricks', 'purple_block', 'polished_basalt', 'smooth_basalt', 'calcite', 'quartz_bricks', 'end_less'].filter((k) => BY_KEY[k]);
+for (const k of STAIRS2) {
+  const b = BY_KEY[k];
+  const base = { hard: b.hard, tool: b.tool, tier: b.tier, sound: b.sound, opaque: false, cat: 'stairs', tags: [] };
+  const tex = { top: b.tex.top, side: b.tex.side, bottom: b.tex.bottom };
+  block(`${k}_stairs`, `Ступеньки: ${b.name.toLowerCase()}`, tex, { ...base, shape: 'stairs' });
+  block(`${k}_slab`, `Плита: ${b.name.toLowerCase()}`, tex, { ...base, shape: 'slab' });
+}
 
 // ================== ПРЕДМЕТЫ ==================
 item('stick', 'Палка');
@@ -297,6 +368,18 @@ item('lapis', 'Лазурит', { cat: 'ench' });
 item('paper', 'Бумага');
 item('book', 'Книга', { cat: 'ench' });
 item('ench_book', 'Зачарованная книга', { cat: 'ench', stack: 1 });
+item('flint', 'Кремень');
+item('flint_and_steel', 'Огниво', { stack: 1, dur: 64, use: 'ignite', cat: 'tools' });
+item('red_dust', 'Красная пыль');
+item('slimeball', 'Слизь');
+item('honeycomb', 'Соты');
+// яйца призыва: правой кнопкой по земле — появится существо; по клетке призыва — она станет призывать его
+export const EGGS = [
+  ['fluff', 'Пушок', '#f2f2f2', '#f4a9c0'], ['cow', 'Бурёнка', '#5a3a22', '#e8e2d8'], ['chicken', 'Курица', '#f4f4f4', '#e04a3a'],
+  ['villager', 'Житель', '#7a5a3a', '#c9a27a'], ['shadow', 'Тенёк', '#2a2440', '#8a6cff'], ['firefly', 'Огнёвка', '#e86a1a', '#ffe14a'],
+  ['guardian', 'Страж глубин', '#0f2a33', '#39d0d8'],
+];
+for (const [k, n] of EGGS) item(`egg_${k}`, `Яйцо призыва: ${n}`, { use: 'egg', mob: k, cat: 'items' });
 
 // еда: food — сколько сытости, heal — сколько лечит
 item('apple', 'Яблоко', { cat: 'food', food: 4 });

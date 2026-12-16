@@ -147,6 +147,7 @@ body.menu-open #touch { display: none !important; }
 .btn:active, .tab:active, .tb:active, .x:active, .social-btn:active { transform: translateY(4px); box-shadow: 0 0 0 3px #0d0b09, 0 2px 0 3px #0d0b09; }
 .btn.green { --tex: var(--t-grass); }
 .btn.red { --tex: var(--t-red); }
+.btn.gold { --tex: var(--t-gold); color: #3a2400; text-shadow: 1px 1px 0 rgba(255,255,255,.5); }
 .btn.big { width: 100%; --c: 52px; font-size: 20px; }
 .btn.small { --c: 34px; padding: 3px 12px; font-size: 15px; box-shadow: 0 0 0 2px #0d0b09, 0 4px 0 2px #0d0b09; }
 .x { --c: 38px; width: 38px; padding: 0; font-size: 24px; --tex: var(--t-red); }
@@ -189,6 +190,11 @@ body.playing .social-btn { display: none; }
 .wicon.spectator { background-image: url(../textures/blocks/obsidian.png); }
 .wtext { display: flex; flex-direction: column; }
 .wtext small { color: var(--muted); }
+.wcard.srv { cursor: default; }
+.wcard.srv .wtext { flex: 1; min-width: 0; }
+.srv-n { font-weight: 800; font-size: 18px; padding: 0 8px; color: #aef59a; text-shadow: 2px 2px 0 #000; }
+.srv-n.full { color: #ffb0a0; }
+.fl { font-size: 13px; color: var(--muted); margin-top: 4px; }
 .hc-badge { margin-left: 8px; padding: 1px 6px; font-size: 12px; background: #8a1f1f; box-shadow: 0 0 0 2px #000; }
 .form { display: flex; flex-direction: column; gap: 10px; }
 .form label { font-weight: 800; color: var(--muted); }
@@ -426,8 +432,25 @@ kbd { background: #1a1511; box-shadow: 0 0 0 2px #000, inset 2px 2px 0 rgba(255,
   .title-screen .menu { width: min(360px, 56vw); }
   .ptitle { font-size: 18px; margin-bottom: 6px; }
   .panel { max-height: 96vh; }
-  .invwrap { flex-direction: row; }
+  .invwrap { flex-direction: row; gap: 10px; }
   .rlist { max-height: 58vh; }
+  /* инвентарь на телефоне боком: всё помельче, чтобы влезали вкладки и вещи */
+  .panel.inventory { padding: 6px 8px; border-width: 8px; }
+  .panel.inventory .ptitle { font-size: 15px; margin-bottom: 4px; }
+  .panel.inventory .left { gap: 6px; }
+  .panel.inventory .craftbox { padding: 6px; gap: 3px; }
+  .panel.inventory .craftbox .hint, .panel.inventory .doll-info small { display: none; }
+  .panel.inventory .doll-info { padding: 4px 6px; gap: 2px; font-size: 12px; }
+  .panel.inventory .craft { flex: 1; min-width: 0; }
+  .panel.inventory .tabs { gap: 5px; margin-bottom: 4px; padding: 1px 2px 4px; }
+  .panel.inventory .tab { --c: 24px; padding: 0 6px; font-size: 11px; box-shadow: 0 0 0 2px #0d0b09, 0 2px 0 2px #0d0b09; }
+  .panel.inventory .search { height: 28px; font-size: 13px; }
+  .panel.inventory .slot, .panel.inventory .pitem { width: 32px; height: 32px; }
+  .panel.inventory .slot img, .panel.inventory .pitem img { width: 24px; height: 24px; }
+  .panel.inventory .inv-grid { grid-template-columns: repeat(9, 32px); gap: 2px; }
+  .panel.inventory .cgrid.g2 { grid-template-columns: repeat(2, 32px); } .panel.inventory .cgrid.g3 { grid-template-columns: repeat(3, 32px); }
+  .panel.inventory .rlist.palette { grid-template-columns: repeat(auto-fill, 32px); gap: 2px; max-height: 50vh; }
+  .panel.inventory .slot.result { width: 40px; height: 40px; }
 }
 @media (max-width: 480px) {
   .hotbar { gap: 2px; padding: 3px; }

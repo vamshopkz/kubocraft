@@ -1,5 +1,5 @@
 // Звуки Кубокрафта — все придуманы прямо в коде (синтезатор), без чужих записей.
-import { G } from './g.js?v=0.2.2';
+import { G } from './g.js?v=0.3.0';
 
 let ctx = null, master = null, musicGain = null, noiseBuf = null;
 
@@ -50,6 +50,18 @@ function tone(f0, f1, dur, vol, type = 'sine', when = 0) {
 
 export const SFX = {
   init,
+  // нотный блок: 16 нот подряд (две октавы)
+  note(i) {
+    if (!ctx) return;
+    const f = 370 * Math.pow(2, i / 12);
+    tone(f, f, 0.6, 0.22, 'triangle'); tone(f * 2, f * 2, 0.3, 0.06, 'sine');
+  },
+  // проигрыватель: короткая весёлая мелодия
+  melody() {
+    if (!ctx) return;
+    const N = [0, 4, 7, 12, 7, 4, 5, 9, 12, 9, 5, 2, 7, 11, 14, 12];
+    N.forEach((n, i) => { const f = 330 * Math.pow(2, n / 12); tone(f, f, 0.3, 0.14, 'triangle', i * 0.25); if (i % 4 === 0) tone(f / 2, f / 2, 0.5, 0.1, 'sine', i * 0.25); });
+  },
   get ctx() { init(); return ctx; },
   setVolume(v, m) { init(); master.gain.value = v; musicGain.gain.value = m * 0.35; },
   play(name, mat) {
@@ -68,6 +80,11 @@ export const SFX = {
       case 'xp': tone(1200, 1500, 0.1, 0.08, 'triangle'); tone(1600, 1900, 0.1, 0.06, 'triangle', 0.05); break;
       case 'level': [523, 659, 784, 1046].forEach((n, i) => tone(n, n, 0.25, 0.12, 'triangle', i * 0.08)); break;
       case 'click': tone(900, 700, 0.04, 0.08, 'square'); break;
+      case 'explode': noise(120, 0.6, 1.6, 0.9, 'lowpass'); noise(600, 0.5, 0.5, 0.5, 'lowpass'); tone(70, 30, 1.2, 0.4, 'sawtooth'); break;
+      case 'fuse': noise(4000, 1, 1.2, 0.18, 'highpass'); break;
+      case 'anvil': tone(1250, 1180, 0.5, 0.18, 'triangle'); tone(1870, 1800, 0.35, 0.1, 'triangle'); noise(2000, 2, 0.1, 0.3); break;
+      case 'anvil_break': noise(900, 0.6, 0.6, 0.6); tone(600, 200, 0.4, 0.2, 'square'); break;
+      case 'bounce': tone(220, 520, 0.15, 0.2, 'sine'); break;
       case 'splash': noise(800, 0.7, 0.4, 0.3, 'lowpass'); break;
       case 'portal': noise(300, 0.5, 2.2, 0.25, 'lowpass'); tone(80, 220, 2, 0.12, 'sawtooth'); break;
       case 'fluff': tone(900, 1400, 0.12, 0.1); tone(1300, 900, 0.1, 0.08, 'sine', 0.12); break;

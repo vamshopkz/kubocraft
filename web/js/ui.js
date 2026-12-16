@@ -1,14 +1,15 @@
 // Интерфейс Кубокрафта: меню, инвентарь и крафт, сундук, чат с голосом, мини-карта, полоски здоровья.
-import { G, DAY_LEN } from './g.js?v=0.2.2';
-import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.2.2';
-import { RECIPES, TAGS } from './recipes.js?v=0.2.2';
-import { INV } from './player.js?v=0.2.2';
-import { isTouch } from './input.js?v=0.2.2';
-import { saveSettings } from './storage.js?v=0.2.2';
-import { VERSION } from './version.js?v=0.2.2';
-import { BIOMES } from './worldgen.js?v=0.2.2';
-import { structName } from './structures.js?v=0.2.2';
-import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel } from './enchant.js?v=0.2.2';
+import { G, DAY_LEN } from './g.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.3.0';
+import { RECIPES, TAGS } from './recipes.js?v=0.3.0';
+import { INV } from './player.js?v=0.3.0';
+import { isTouch } from './input.js?v=0.3.0';
+import { saveSettings } from './storage.js?v=0.3.0';
+import { VERSION } from './version.js?v=0.3.0';
+import { ServerList } from './net.js?v=0.3.0';
+import { BIOMES } from './worldgen.js?v=0.3.0';
+import { structName } from './structures.js?v=0.3.0';
+import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel } from './enchant.js?v=0.3.0';
 
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
@@ -199,11 +200,21 @@ export class UI {
   tipOn(el, get) {
     el.addEventListener('pointerenter', () => this.showTip(get(), el));
     el.addEventListener('pointerleave', () => this.showTip(null));
+    // нажал на вещь — над ней на пару секунд появляется название (и на телефоне тоже)
+    el.addEventListener('pointerdown', () => { const s = get(); if (s) this.flashTip(s, el); });
   }
-  showTip(s, el) {
+  flashTip(s, el) {
+    this.showTip(s, el, true);
+    this.tipHold = performance.now() + 1800;
+    clearTimeout(this.tipT);
+    this.tipT = setTimeout(() => { this.tipHold = 0; this.showTip(null); }, 1800);
+  }
+  showTip(s, el, force) {
     if (!this.tipEl) { this.tipEl = h('div', { class: 'tip' }); document.body.append(this.tipEl); }
     const t = this.tipEl;
-    if (!s || !ITEMS[s.k] || isTouch) { t.style.display = 'none'; return; }
+    if (!s && force === undefined && performance.now() < (this.tipHold || 0)) return;
+    if (force === false) this.tipHold = 0;
+    if (!s || !ITEMS[s.k] || (isTouch && !force)) { t.style.display = 'none'; return; }
     t.innerHTML = '';
     t.append(h('b', { class: hasEnch(s) ? 'en' : '' }, this.itemTitle(s)));
     for (const d of describe(s)) t.append(h('div', { class: d.startsWith('Проклятие') ? 'curse' : '' }, d));
@@ -211,8 +222,14 @@ export class UI {
     if (it.dur) t.append(h('small', {}, `Прочность: ${it.dur - (s.d || 0)} / ${Math.round(it.dur)}`));
     t.style.display = 'block';
     const r = el.getBoundingClientRect();
-    t.style.left = Math.min(innerWidth - 230, r.right + 6) + 'px';
-    t.style.top = Math.max(4, r.top - 4) + 'px';
+    if (force) {
+      // над вещью, по центру
+      t.style.left = Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, r.left + r.width / 2 - t.offsetWidth / 2)) + 'px';
+      t.style.top = (r.top - t.offsetHeight - 6 > 4 ? r.top - t.offsetHeight - 6 : r.bottom + 6) + 'px';
+    } else {
+      t.style.left = Math.min(innerWidth - 230, r.right + 6) + 'px';
+      t.style.top = Math.max(4, r.top - 4) + 'px';
+    }
   }
 
   toast(t, ms = 2600) {
@@ -265,8 +282,9 @@ export class UI {
     }
     g.putImageData(img, 0, 0);
     // друг на карте
-    if (G.net && G.net.friend && G.net.friend.pos) {
-      const f = G.net.friend.pos;
+    if (G.net) for (const pl of G.net.players.values()) {
+      if (!pl.pos || pl.dim !== G.dim) continue;
+      const f = pl.pos;
       const fx = f.x - p.pos.x + 64, fz = f.z - p.pos.z + 64;
       g.fillStyle = '#ffeb3b'; g.strokeStyle = '#000';
       g.beginPath(); g.arc(Math.max(4, Math.min(124, fx)), Math.max(4, Math.min(124, fz)), 4, 0, 7); g.fill(); g.stroke();
@@ -316,6 +334,7 @@ export class UI {
     if (this.screen && this.screen.onClose) this.screen.onClose();
     if (this.cursor) { G.player && this.giveBack(G.player, this.cursor); this.setCursor(null); }
     this.screen = null;
+    this.showTip(null, null, false);
     this.root.innerHTML = '';
     this.root.classList.remove('on');
     document.body.classList.remove('menu-open');
@@ -333,13 +352,14 @@ export class UI {
   // ---------- главное меню ----------
   openTitle() {
     G.paused = true;
+    if (this.srvPick) { this.srvPick = false; G.afterLoad = null; }
     const logo = cubeLogo('КУБОКРАФТ');
     const el = h('div', { class: 'title-screen' },
       logo,
       h('div', { class: 'tagline' }, 'Копай. Строй. Выживай. Вместе с другом.'),
       h('div', { class: 'menu' },
         this.btn('Играть', () => this.openWorlds(), 'big green'),
-        this.btn('Играть с другом', () => this.openPlayFriend(), 'big'),
+        h('div', { class: 'menu-row' }, this.btn('Играть с другом', () => this.openPlayFriend(), 'big'), this.btn('Серверы', () => this.openServers(), 'big')),
         h('div', { class: 'menu-row' }, this.btn('Настройки', () => this.openSettings(() => this.openTitle())), this.btn('Как играть', () => this.openHelp(() => this.openTitle()))),
         this.btn('Все блоки и вещи', () => this.openCatalog(() => this.openTitle())),
       ),
@@ -472,6 +492,16 @@ export class UI {
       'Стойка для брони: надень на неё броню или нажми «Поменяться одеждой» — обменяетесь всей бронёй сразу.',
       'Коптильня жарит еду, плавильная печь плавит руду, камнерез режет камень на ступеньки и плиты, ткацкий станок делает ковры.',
       'Хардкор: жизнь одна, всегда «Сложно». Погиб — мир можно только смотреть.',
+      'Наковальня падает, если под ней пусто. От удара (и от работы) она трескается: целая → надбитая → треснувшая → разбилась. Под падающую наковальню лучше не вставать!',
+      'Динамит поджигают огнивом (железо + кремень). Кремень иногда выпадает из гравия. Взрыв поджигает соседний динамит.',
+      'Яйцо призыва: правой кнопкой по земле — появится существо. По клетке призыва — клетка начнёт звать это существо.',
+      'Губка впитывает воду вокруг и становится мокрой. Высуши её в печи.',
+      'На блок слизи можно прыгать с высоты — подбросит вверх и не разобьёшься.',
+      'По лестнице лезут вверх, если идти на неё. Присел — висишь на месте.',
+      'Сухой бетон рядом с водой сам твердеет в бетон.',
+      'Нотный блок: нажми — сменится нота (16 нот). Проигрыватель играет мелодию.',
+      'Нажми на любую вещь в инвентаре — над ней появится её название.',
+      'Серверы: в паузе нажми «Открыть сервер» — твой мир появится в списке «Серверы» у всех. Зайти могут до 8 игроков, пока ты в игре.',
     ];
     const body = h('div', { class: 'help' },
       h('h3', {}, 'Управление'),
@@ -493,7 +523,7 @@ export class UI {
       tabs.innerHTML = '';
       for (const [k, n] of CATS) tabs.append(h('button', { class: 'tab' + (k === cat ? ' on' : ''), onclick: () => { cat = k; draw(); } }, n));
       grid.innerHTML = '';
-      for (const it of Object.values(ITEMS)) if (it.cat === cat) grid.append(h('div', { class: 'citem' }, h('img', { src: G.atlas.icon(it.key) }), h('span', {}, it.name)));
+      for (const it of Object.values(ITEMS)) if (it.cat === cat && !(it.block !== undefined && BLOCKS[it.block].hidden)) grid.append(h('div', { class: 'citem' }, h('img', { src: G.atlas.icon(it.key) }), h('span', {}, it.name)));
     };
     draw();
     this.open({ el: this.panel(`Все блоки и вещи (${Object.keys(ITEMS).length})`, h('div', {}, tabs, grid, h('div', { class: 'btnrow' }, this.btn('Назад', back))), { onX: back, cls: 'wide' }), blocking: true });
@@ -504,11 +534,94 @@ export class UI {
     G.paused = !(G.net && G.net.connected);
     const body = h('div', { class: 'menu' },
       this.btn('Вернуться в игру', () => this.close(), 'big green'),
-      h('div', { class: 'menu-row' }, this.btn(G.net && G.net.connected ? 'Друг в игре' : 'Позвать друга', () => (G.net && G.net.connected ? this.openFriend() : this.openPlayFriend())), this.btn('Общение', () => this.openSocial())),
+      h('div', { class: 'menu-row' }, this.btn(G.net && G.net.connected ? 'Кто в игре' : 'Позвать друга', () => (G.net && G.net.connected ? this.openFriend() : this.openPlayFriend())), this.btn('Общение', () => this.openSocial())),
+      G.net && G.net.role === 'guest' ? null : this.btn(G.net && G.net.server ? `Сервер открыт · ${G.net.count()}/${G.net.server.max}` : 'Открыть сервер', () => (G.net.server ? this.openServerInfo() : this.openServerSetup()), G.net && G.net.server ? 'gold' : ''),
       h('div', { class: 'menu-row' }, this.btn('Настройки', () => this.openSettings(() => { this.close(true); this.screen = null; this.openPause(); })), this.btn('Как играть', () => this.openHelp(() => { this.close(true); this.openPause(); }))),
       this.btn('Сохранить и выйти', () => G.exitWorld(), 'big red'),
     );
     this.open({ el: this.panel('Пауза', body, { cls: 'narrow' }), blocking: true, onClose: () => { G.paused = false; } });
+  }
+
+  // ---------- серверы ----------
+  // Сервер — это мир игрока, открытый для всех: пока хозяин играет, любой может зайти из списка.
+  openServers() {
+    const back = () => { if (this.srvList) { this.srvList.close(); this.srvList = null; } this.openTitle(); };
+    const box = h('div', { class: 'worlds servers' });
+    const MODE = { survival: 'Выживание', creative: 'Творчество', spectator: 'Выживание' };
+    const draw = () => {
+      if (!this.srvList) return;
+      box.innerHTML = '';
+      const list = this.srvList.fresh();
+      if (!list.length) box.append(h('div', { class: 'empty' }, 'Ищу открытые серверы… Если никого нет — открой свой!'));
+      for (const m of list) {
+        const full = m.n >= m.max;
+        box.append(h('div', { class: 'wcard srv' },
+          h('div', { class: 'wicon ' + (m.mode || 'survival') }),
+          h('div', { class: 'wtext' },
+            h('b', {}, m.name, m.hardcore ? h('span', { class: 'hc-badge' }, 'Хардкор') : null),
+            h('small', {}, `Хозяин: ${m.nick} · ${MODE[m.mode] || 'Выживание'} · ${DIFF_NAME[m.diff || 'normal']}${m.ver !== VERSION ? ' · версия ' + m.ver : ''}`)),
+          h('div', { class: 'srv-n' + (full ? ' full' : '') }, `${m.n}/${m.max}`),
+          this.btn(full ? 'Мест нет' : 'Войти', () => { if (!full) this.joinServer(m); }, full ? '' : 'green')));
+      }
+    };
+    if (!this.srvList) this.srvList = new ServerList(() => this.screen && this.screen.srv && draw());
+    draw();
+    const body = h('div', {},
+      h('p', { class: 'hint' }, 'Это миры игроков, открытые для всех. Сервер работает, пока его хозяин в игре — платных серверов нет.'),
+      box,
+      h('div', { class: 'btnrow' },
+        this.btn('Открыть свой сервер', () => {
+          this.srvList.close(); this.srvList = null;
+          this.srvPick = true;
+          G.afterLoad = () => { this.srvPick = false; this.openServerSetup(); };
+          this.openWorlds();
+          this.toast('Выбери мир — он станет сервером');
+        }, 'green'),
+        this.btn('Назад', back)));
+    this.open({ el: this.panel('Серверы', body, { onX: back }), blocking: true, srv: true });
+    clearInterval(this.srvT);
+    this.srvT = setInterval(() => { if (this.screen && this.screen.srv) draw(); else clearInterval(this.srvT); }, 5000);
+  }
+  joinServer(m) {
+    if (this.srvList) { this.srvList.close(); this.srvList = null; }
+    G.net.join(m.code);
+    const status = h('div', { class: 'inv-status' });
+    const upd = () => { status.textContent = G.net.state === 'fail' ? `Не получилось зайти на «${m.name}». Попробуй ещё раз.` : G.net.state === 'full' ? G.net.statusText() : `Захожу на сервер «${m.name}»… ${G.net.statusText()}`; };
+    G.net.onStatus = upd; upd();
+    const body = h('div', { class: 'menu' }, h('div', { class: 'wait-anim' }, h('i'), h('i'), h('i')), status, this.btn('Отмена', () => { G.net.leave(); this.openServers(); }, 'big'));
+    this.open({ el: this.panel('Сервер', body, { cls: 'narrow', noClose: true }), blocking: true, onClose: () => { G.net.onStatus = null; } });
+  }
+  openServerSetup() {
+    const back = () => { this.close(true); this.openPause(); };
+    const name = h('input', { class: 'search', maxlength: 28, value: (G.meta && G.meta.name && G.meta.name !== 'Новый мир' ? G.meta.name : `Мир ${G.settings.nick || 'игрока'}`) });
+    let max = 4;
+    const maxRow = h('div', { class: 'wset-row' });
+    const drawMax = () => { maxRow.innerHTML = ''; for (const n of [2, 4, 6, 8]) maxRow.append(this.btn(String(n), () => { max = n; drawMax(); }, n === max ? 'gold' : '')); };
+    drawMax();
+    const body = h('div', { class: 'menu' },
+      h('p', { class: 'hint' }, 'Твой мир появится в списке «Серверы» у всех игроков. Зайти сможет любой, пока ты в игре.'),
+      h('label', { class: 'fl' }, 'Название сервера'), name,
+      h('label', { class: 'fl' }, 'Сколько игроков (с тобой)'), maxRow,
+      this.btn('Открыть сервер', () => {
+        const nm = name.value.trim() || 'Мой сервер';
+        G.net.openServer(nm, max);
+        this.toast(`Сервер «${nm}» открыт! Код: ${G.net.code}`);
+        this.close();
+      }, 'big green'),
+      this.btn('Назад', back));
+    this.open({ el: this.panel('Открыть сервер', body, { cls: 'narrow', onX: back }), blocking: true });
+  }
+  openServerInfo() {
+    const back = () => { this.close(true); this.openPause(); };
+    const n = G.net;
+    const status = h('div', { class: 'friend-status' });
+    const upd = () => { status.textContent = n.server ? `«${n.server.name}» · код ${n.code} · игроков ${n.count()} из ${n.server.max}` : 'Сервер закрыт'; };
+    n.onStatus = upd; upd();
+    const body = h('div', { class: 'menu' }, status,
+      h('p', { class: 'hint' }, [...n.players.values()].map((p) => p.nick).join(', ') || 'Пока никто не зашёл.'),
+      this.btn('Закрыть сервер', () => { n.closeServer(); if (!n.connected) n.leave(); this.toast('Сервер закрыт'); back(); }, 'red'),
+      this.btn('Назад', back));
+    this.open({ el: this.panel('Мой сервер', body, { cls: 'narrow', onX: back }), blocking: true, onClose: () => { n.onStatus = null; } });
   }
 
   showDeath(msg) {
@@ -691,7 +804,8 @@ export class UI {
     const S = G.social;
     if (G.playing) {
       // уже в мире: открываем мир для друга и зовём сразу
-      if (G.net.role !== 'host' || !G.net.code || G.net.connected) { if (G.net.connected) { this.toast('Друг уже с тобой в мире'); return; } G.net.host(); }
+      if (G.net.role === 'guest') { this.toast('Звать друзей может только хозяин мира'); return; }
+      if (G.net.role !== 'host' || !G.net.code) G.net.host();
       S.go(f.id, G.net.code);
       this.toast(`Приглашение отправлено: ${f.nick}`);
       this.close();
@@ -1103,7 +1217,7 @@ export class UI {
           list.append(el);
         };
         for (const it of Object.values(ITEMS)) {
-          if (it.key === 'ench_book') continue;
+          if (it.key === 'ench_book' || (it.block !== undefined && BLOCKS[it.block].hidden)) continue;
           if (it.cat !== tab && !search) continue;
           if (search && !it.name.toLowerCase().includes(search)) continue;
           pal({ k: it.key, n: 1 });
@@ -1136,7 +1250,7 @@ export class UI {
   openStation(st, h0) {
     if (st === 'bench' || ['furnace', 'smoker', 'blast', 'loom', 'cutter'].includes(st)) return this.openInventory(st);
     if (st === 'enchant') return this.openEnchant(h0);
-    if (st === 'anvil') return this.openAnvil();
+    if (st === 'anvil') return this.openAnvil(h0);
     if (st === 'grind') return this.openGrind();
     if (st === 'smith') return this.openSmith();
   }
@@ -1203,7 +1317,7 @@ export class UI {
   }
 
   // ---------- наковальня ----------
-  openAnvil() {
+  openAnvil(at) {
     const p = G.player;
     const st = { a: null, b: null };
     const H = [{ get: () => st.a, set: (v) => { st.a = v; } }, { get: () => st.b, set: (v) => { st.b = v; } }];
@@ -1221,7 +1335,16 @@ export class UI {
       this.setCursor(r.res);
       st.a = null; st.b = null; name.value = '';
       if (!p.creative) p.level -= r.cost;
-      G.sfx.play('hit', 'metal'); G.sfx.play('place', 'metal');
+      G.sfx.play('anvil');
+      // от работы наковальня трескается: 12% за раз (0 → надбитая → треснувшая → разбилась)
+      if (at && !p.creative && Math.random() < 0.12) {
+        const w = G.world, b = BLOCKS[w.get(at.x, at.y, at.z)];
+        if (b && b.anvil !== undefined) {
+          const next = ['anvil_chipped', 'anvil_damaged'][b.anvil];
+          if (next) { w.set(at.x, at.y, at.z, BY_KEY[next].id, 0, { noFall: true }); this.toast(next === 'anvil_chipped' ? 'Наковальня надбилась' : 'Наковальня треснула'); }
+          else { w.set(at.x, at.y, at.z, 0); G.sfx.play('anvil_break'); this.particles(at.x + 0.5, at.y + 0.5, at.z + 0.5, b); this.toast('Наковальня разбилась!'); this.refresh(); setTimeout(() => this.close(), 600); return; }
+        }
+      }
       this.refresh();
     });
     const draw = () => {
@@ -1234,7 +1357,8 @@ export class UI {
     };
     const top = h('div', { class: 'anvil-box' }, name, h('div', { class: 'crow' }, sa, h('i', { class: 'plus' }), sb, h('i', { class: 'arrow' }), res), msg,
       h('small', { class: 'hint' }, 'Соединять можно только вещи с чарами. Одинаковые чары не соединяются.'));
-    this.stationPanel('Наковальня', top, H, draw, 'anvil-wrap');
+    const ab = at && BLOCKS[G.world.get(at.x, at.y, at.z)];
+    this.stationPanel(ab && ab.anvil ? ab.name : 'Наковальня', top, H, draw, 'anvil-wrap');
   }
 
   // ---------- точило ----------

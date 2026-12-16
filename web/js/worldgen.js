@@ -1,7 +1,7 @@
 // Генерация мира Кубокрафта: обычный мир (биомы, пещеры, руды, деревья) и Пекло.
-import { Simplex, rng, hash } from './noise.js?v=0.2.2';
-import { BY_KEY } from './blocks.js?v=0.2.2';
-import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.2.2';
+import { Simplex, rng, hash } from './noise.js?v=0.3.0';
+import { BY_KEY } from './blocks.js?v=0.3.0';
+import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.3.0';
 
 export const CS = 16;   // ширина чанка
 export const H = 128;   // высота мира
@@ -254,6 +254,7 @@ export class Gen {
     ore('gold_ore', 4, 5, 2, 34);
     ore('diamond_ore', 2, 4, 1, 16);
     ore('lapis_ore', 2, 5, 2, 34);
+    ore('red_ore', 3, 6, 1, 16);
     blob(B.obsidian, 3, 4, 2, 11, isStone);
     // изумруды — только в горах
     const mid = this.column(cx * CS + 8, cz * CS + 8);
@@ -277,7 +278,8 @@ export class Gen {
       const wall = y === y0 || y === y0 + 4 || x === x0 || x === x0 + 6 || z === z0 || z === z0 + 6;
       data[idx(x, y, z)] = wall ? (r() < 0.4 ? B.mossy_cobble : B.cobble) : 0;
     }
-    data[idx(x0 + 3, y0 + 1, z0 + 3)] = B.chest;
+    data[idx(x0 + 3, y0 + 1, z0 + 3)] = B.spawner;
+    data[idx(x0 + 1, y0 + 1, z0 + 5)] = B.chest;
     data[idx(x0 + 1, y0 + 1, z0 + 1)] = B.torch;
     data[idx(x0 + 5, y0 + 1, z0 + 5)] = B.torch;
   }

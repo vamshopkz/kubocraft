@@ -8,8 +8,8 @@
 //   deep     — шахта Стража (глубоко, глубинный мох, может бродить Страж)
 //   ice_deep — ледниковая шахта Стража
 // В рабочих шахтах горят лампы, лежат рельсы и ходят курицы. В заброшенных — паутина и сломанные подпорки.
-import { rng, hash } from './noise.js?v=0.2.2';
-import { BY_KEY } from './blocks.js?v=0.2.2';
+import { rng, hash } from './noise.js?v=0.3.0';
+import { BY_KEY } from './blocks.js?v=0.3.0';
 
 const CS = 16, H = 128, SEA = 44;
 export const RS = 96; // размер области

@@ -1,25 +1,26 @@
 // Кубокрафт — запуск игры и главный цикл.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.2.2';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.2.2';
-import { loadAtlas } from './atlas.js?v=0.2.2';
-import { makeMaterials } from './mesher.js?v=0.2.2';
-import { Gen, H, SEA } from './worldgen.js?v=0.2.2';
-import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.2.2';
-import { Player } from './player.js?v=0.2.2';
-import { Input, isTouch } from './input.js?v=0.2.2';
-import { UI } from './ui.js?v=0.2.2';
-import { Sky } from './sky.js?v=0.2.2';
-import { SFX } from './sfx.js?v=0.2.2';
-import { Items } from './items.js?v=0.2.2';
-import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.2.2';
-import { Net } from './net.js?v=0.2.2';
-import * as store from './storage.js?v=0.2.2';
-import { hashStr } from './noise.js?v=0.2.2';
-import { VERSION } from './version.js?v=0.2.2';
-import { structName } from './structures.js?v=0.2.2';
-import { Stands } from './stands.js?v=0.2.2';
-import { Social } from './social.js?v=0.2.2';
+import { G, DAY_LEN } from './g.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.3.0';
+import { loadAtlas } from './atlas.js?v=0.3.0';
+import { makeMaterials } from './mesher.js?v=0.3.0';
+import { Gen, H, SEA } from './worldgen.js?v=0.3.0';
+import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.3.0';
+import { Player } from './player.js?v=0.3.0';
+import { Input, isTouch } from './input.js?v=0.3.0';
+import { UI } from './ui.js?v=0.3.0';
+import { Sky } from './sky.js?v=0.3.0';
+import { SFX } from './sfx.js?v=0.3.0';
+import { Items } from './items.js?v=0.3.0';
+import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.3.0';
+import { Net } from './net.js?v=0.3.0';
+import * as store from './storage.js?v=0.3.0';
+import { hashStr } from './noise.js?v=0.3.0';
+import { VERSION } from './version.js?v=0.3.0';
+import { structName } from './structures.js?v=0.3.0';
+import { Stands } from './stands.js?v=0.3.0';
+import { Social } from './social.js?v=0.3.0';
+import { Falling, Tnt, Spawners, soak } from './mech.js?v=0.3.0';
 
 THREE.ColorManagement.enabled = false;
 const params = new URLSearchParams(location.search);
@@ -148,6 +149,10 @@ async function boot() {
   G.items = new Items(scene, G.atlas);
   G.mobs = new Mobs(scene);
   G.stands = new Stands(scene);
+  G.falling = new Falling(scene);
+  G.tnt = new Tnt(scene);
+  G.spawners = new Spawners();
+  G.soak = soak;
   G.input = new Input(canvas);
   G.net = new Net();
   G.social = new Social();
@@ -229,6 +234,7 @@ async function enterDim(dim) {
   if (G.guestChunks) saved = G.guestChunks[dim] || new Map();
   else if (!G.demo) saved = await store.loadChunks(meta.id, dim);
   const w = new World({ gen: makeGen(meta, dim), dim, scene, atlas: G.atlas, mats: G.mats, saved });
+  w.onFall = (v, x, y, z) => G.falling.start(v, x, y, z);
   const chests = (meta.chests || {})[dim] || {};
   for (const [k, v] of Object.entries(chests)) w.chests.set(k, v);
   w.onSet = (x, y, z, v) => G.net && G.net.send({ t: 'b', d: dim, x, y, z, v });
@@ -295,7 +301,7 @@ G.exitWorld = async () => {
   for (const w of Object.values(G.dims)) w.dispose();
   G.dims = {}; G.world = null; G.meta = null; G.playing = false; G.guestChunks = null; G.demo = false;
   document.body.classList.remove('playing');
-  G.mobs.clear(); G.items.clear(); G.stands.clear();
+  G.mobs.clear(); G.items.clear(); G.stands.clear(); G.falling.clear(); G.tnt.clear();
   G.input.enabled = false; G.input.unlock();
   if (myAvatar) myAvatar.visible = false;
   G.ui.loading(null);
@@ -433,13 +439,18 @@ G.command = (line) => {
 };
 
 // ---------- сеть: что пришло от друга ----------
-const friendGhost = () => {
-  const f = G.net.friend;
-  if (f && !f.avatar) { f.avatar = makeAvatar({ nick: f.nick, shirt: 0x3fae8c, pants: 0x3a3a48, hair: 0x2a1a0a }); scene.add(f.avatar); }
+const SHIRTS = [0x3fae8c, 0xd8603a, 0x4a7ad8, 0xc8b030, 0x9a4ac8, 0x3ac8d8, 0xd84a8a, 0x6a9a3a];
+const friendGhost = (key) => {
+  const f = G.net.player(key);
+  if (!f.avatar) {
+    const i = [...G.net.players.keys()].indexOf(key);
+    f.avatar = makeAvatar({ nick: f.nick, shirt: SHIRTS[Math.max(0, i) % SHIRTS.length], pants: 0x3a3a48, hair: 0x2a1a0a });
+    scene.add(f.avatar);
+  }
   return f;
 };
 let guestBuf = null;
-G.onNet = (m) => {
+G.onNet = (m, key) => {
   const n = G.net;
   switch (m.t) {
     case 'b': {
@@ -450,12 +461,11 @@ G.onNet = (m) => {
       break;
     }
     case 'p': {
-      const f = friendGhost();
-      if (!f) break;
+      const f = friendGhost(key);
       f.pos = { x: m.x, y: m.y, z: m.z }; f.yaw = m.yaw; f.dim = m.d; f.walk = m.w; f.swing = m.s; f.held = m.h;
       break;
     }
-    case 'armor': { const f = friendGhost(); if (f) dressAvatar(f.avatar, m.a); break; }
+    case 'armor': { const f = friendGhost(key); dressAvatar(f.avatar, m.a); break; }
     case 'time': G.time = m.time; break;
     case 'chest': { const w = G.dims[m.d]; if (w) w.chests.set(m.k, m.data); if (G.meta) { G.meta.chests[m.d] = G.meta.chests[m.d] || {}; G.meta.chests[m.d][m.k] = m.data; } break; }
     // гость получает мир хозяина
@@ -472,19 +482,20 @@ function b64(u16) {
   for (let i = 0; i < u16.length; i++) s += String.fromCharCode(u16[i] & 255, u16[i] >> 8);
   return btoa(s);
 }
-G.sendWorldTo = async () => {
+G.sendWorldTo = async (peer) => {
   const n = G.net, meta = G.meta;
+  const send = (m) => n.sendTo(peer, m);
   if (!meta) return;
   await G.save();
   const chests = {};
   for (const [d, w] of Object.entries(G.dims)) chests[d] = Object.fromEntries(w.chests);
-  n.send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode === 'spectator' ? 'survival' : meta.mode, diff: meta.diff, hardcore: meta.hardcore, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
+  send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode === 'spectator' ? 'survival' : meta.mode, diff: meta.diff, hardcore: meta.hardcore, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
   for (const dim of ['overworld', 'hell']) {
     const map = G.dims[dim] ? G.dims[dim].modifiedChunks() : (G.demo ? new Map() : await store.loadChunks(meta.id, dim));
-    for (const [k, v] of map) n.send({ t: 'ch', d: dim, k, data: b64(v) });
+    for (const [k, v] of map) send({ t: 'ch', d: dim, k, data: b64(v) });
   }
-  n.send({ t: 'ready' });
-  n.send({ t: 'armor', a: G.player.armor });
+  send({ t: 'ready' });
+  send({ t: 'armor', a: G.player.armor });
 };
 async function startGuest(buf) {
   const m = buf.info;
@@ -553,6 +564,7 @@ function loop(now) {
     G.time += dt;
     G.mobs.update(dt);
     G.items.update(dt);
+    G.falling.update(dt); G.tnt.update(dt); G.spawners.update(dt);
     G.world.tick(dt, p.pos.x, p.pos.z);
   }
   G.world.update(p.pos.x, p.pos.z, dist, 7);
@@ -585,8 +597,8 @@ function loop(now) {
     sendT -= dt;
     if (sendT <= 0) { sendT = 0.1; n.send({ t: 'p', x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(2), d: G.dim, w: +p.walkDist.toFixed(2), s: +p.swing.toFixed(2), h: p.held ? p.held.k : null }); }
     if (n.role === 'host') { n._tt = (n._tt || 0) - dt; if (n._tt <= 0) { n._tt = 5; n.send({ t: 'time', time: G.time }); } }
-    const f = n.friend;
-    if (f && f.avatar && f.pos) {
+    for (const f of n.players.values()) {
+      if (!f.avatar || !f.pos) continue;
       f.avatar.visible = f.dim === G.dim;
       tmpV.set(f.pos.x, f.pos.y, f.pos.z);
       f.avatar.position.lerp(tmpV, Math.min(1, dt * 12));

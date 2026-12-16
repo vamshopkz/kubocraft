@@ -1,5 +1,5 @@
 // Управление: клавиатура+мышь на компьютере, джойстик и кнопки на телефоне.
-import { G } from './g.js?v=0.2.2';
+import { G } from './g.js?v=0.3.0';
 
 // телефон/планшет — когда главный «указатель» палец. Ноутбук с сенсорным экраном считается компьютером.
 export const isTouch = matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && 'ontouchstart' in window);

@@ -1,8 +1,8 @@
 // Сборка чанка в 3D: только видимые грани, мягкие тени в углах, свет неба и от факелов/лавы.
 import * as THREE from 'three';
-import { BLOCKS } from './blocks.js?v=0.2.2';
-import { CS, H } from './worldgen.js?v=0.2.2';
-import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.2.2';
+import { BLOCKS } from './blocks.js?v=0.3.0';
+import { CS, H } from './worldgen.js?v=0.3.0';
+import { boxesOf, OPAQUE, AO, LIGHT, LIQUID } from './shapes.js?v=0.3.0';
 
 const PW = CS + 2;
 const AO_LEVEL = [0.45, 0.65, 0.83, 1.0];
@@ -224,7 +224,12 @@ export function buildMesh(nb, atlas, opts = {}) {
 
     // плиты, ступеньки, факел — из коробок
     const s0 = skyAt(pi), b0 = glow ? 1 : blkAt(pi);
-    for (const bx of boxesOf(b, st)) {
+    let bs = st;
+    if (b.fence) {
+      const c = (d) => { const n = BLOCKS[P[pi + d] & 4095]; return n && (OPAQUE[n.id] || n.fence); };
+      bs = (c(-PW) ? 1 : 0) | (c(1) ? 2 : 0) | (c(PW) ? 4 : 0) | (c(-1) ? 8 : 0);
+    }
+    for (const bx of boxesOf(b, bs)) {
       for (let fi = 0; fi < 6; fi++) {
         const f = FACES[fi];
         const onEdge = (fi === 0 && bx[3] === 1) || (fi === 1 && bx[0] === 0) || (fi === 2 && bx[4] === 1) || (fi === 3 && bx[1] === 0) || (fi === 4 && bx[5] === 1) || (fi === 5 && bx[2] === 0);

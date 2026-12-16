@@ -3,7 +3,7 @@ import { BLOCKS, ITEMS, allTextureNames } from '../web/js/blocks.js';
 import { existsSync, writeFileSync } from 'node:fs';
 const root = new URL('../web/textures/', import.meta.url).pathname;
 const missing = allTextureNames().filter((n) => !existsSync(root + (n.startsWith('items/') ? n : 'blocks/' + n) + '.png'));
-const out = Object.values(ITEMS).map((it) => {
+const out = Object.values(ITEMS).filter((it) => !(it.block != null && BLOCKS[it.block].hidden)).map((it) => {
   const b = it.block != null ? BLOCKS[it.block] : null;
   return { key: it.key, name: it.name, cat: it.cat, shape: b ? b.shape : 'item', tex: b ? b.tex : null, icon: it.icon.tex || null, dyeable: !!it.dyeable };
 });

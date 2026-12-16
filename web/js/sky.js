@@ -1,6 +1,6 @@
 // Небо: день и ночь, круглое солнце и луна, звёзды, мягкие облака, туман. В Пекле — красная мгла.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.2.2';
+import { G, DAY_LEN } from './g.js?v=0.3.0';
 
 function glowTex(inner, outer, size = 128, craters = false) {
   const c = document.createElement('canvas');

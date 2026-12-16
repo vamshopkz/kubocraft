@@ -6,7 +6,7 @@
 //           'furnace' — печь, 'cutter' — камнерез, 'loom' — ткацкий станок, 'smith' — кузнечный стол.
 //   Коптильня делает еду из рецептов печи, плавильная печь — всё остальное из рецептов печи.
 // Новый рецепт — просто добавь строку в список.
-import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.2.2';
+import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.3.0';
 
 const R = [];
 const add = (out, need, n = 1, at) => R.push({ out, need, n, at });
@@ -124,6 +124,52 @@ add('lapis_block', { lapis: 9 }, 1, 'bench');
 add('lapis', { lapis_block: 1 }, 9);
 add('copper', { copper_block: 1 }, 9);
 for (const p of ['', 'exposed_', 'weathered_', 'oxidized_']) add(`${p}cut_copper`, { [`${p}copper_block`]: 4 }, 4, 'bench');
+
+// --- 0.3: новые блоки ---
+add('polished_stone', { stone: 4 }, 4);
+add('prismarine', { cobble: 4, dye_cyan: 1 }, 4, 'bench');
+add('prismarine_bricks', { prismarine: 4 }, 4);
+add('dark_prismarine', { prismarine: 4, dye_black: 1 }, 4, 'bench');
+add('sea_lantern', { prismarine: 4, glowstone: 1 }, 1, 'bench');
+add('sponge', { wet_sponge: 8, coal: 1 }, 8, 'furnace');
+add('slime_block', { slimeball: 9 }, 1, 'bench');
+add('slimeball', { slime_block: 1 }, 9);
+add('honeycomb_block', { honeycomb: 4 });
+add('star_stone_bricks', { star_stone: 4 }, 4);
+add('purple_block', { quartz_block: 4, dye_purple: 1 }, 4, 'bench');
+add('purple_pillar', { purple_block: 2 }, 2);
+add('red_mushroom_block', { mushroom_red: 4 });
+add('brown_mushroom_block', { mushroom_brown: 4 });
+add('raw_iron_block', { iron_ore: 9 }, 1, 'bench');
+add('raw_gold_block', { gold_ore: 9 }, 1, 'bench');
+add('raw_copper_block', { copper_ore: 9 }, 1, 'bench');
+add('red_dust_block', { red_dust: 9 }, 1, 'bench');
+add('red_dust', { red_dust_block: 1 }, 9);
+add('carved_pumpkin', { pumpkin: 1 });
+add('jack_lantern', { carved_pumpkin: 1, torch: 1 });
+add('beehive', { '#planks': 6, honeycomb: 3 }, 1, 'bench');
+add('target', { hay: 1, red_dust: 4 }, 1, 'bench');
+add('lodestone', { stone_bricks: 8, iron_block: 1 }, 1, 'bench');
+add('note_block', { '#planks': 8, red_dust: 1 }, 1, 'bench');
+add('jukebox', { '#planks': 8, diamond: 1 }, 1, 'bench');
+add('tnt', { sand: 4, coal: 5 }, 1, 'bench');
+add('flint', { gravel: 3 });
+add('flint_and_steel', { iron: 1, flint: 1 });
+add('beacon', { glass: 5, obsidian: 3, diamond: 1 }, 1, 'bench');
+add('copper_grate', { copper_block: 4 }, 4, 'bench');
+add('copper_bulb', { copper_block: 3, red_dust: 1, torch: 1 }, 4, 'bench');
+add('lantern', { iron: 8, torch: 1 }, 1, 'bench');
+add('soul_lantern', { iron: 7, torch: 1, soul_sand: 1 }, 1, 'bench');
+add('campfire', { stick: 3, coal: 1, '#log': 3 }, 1, 'bench');
+add('cauldron', { iron: 7 }, 1, 'bench');
+add('ladder', { stick: 7 }, 3, 'bench');
+add('oak_door', { oak_planks: 6 }, 3, 'bench');
+add('iron_door', { iron: 6 }, 3, 'bench');
+for (const [w] of WOODS) add(`${w}_fence`, { [`${w}_planks`]: 4, stick: 2 }, 3, 'bench');
+for (const [c] of COLORS) {
+  add(`powder_${c}`, { sand: 4, gravel: 4, [`dye_${c}`]: 1 }, 8, 'bench');
+  add(`glazed_${c}`, { [`terracotta_${c}`]: 8, coal: 1 }, 8, 'furnace');
+}
 
 // --- ступеньки и плиты (для всех материалов) ---
 for (const b of BLOCKS) {

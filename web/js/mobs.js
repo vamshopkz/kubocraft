@@ -1,12 +1,12 @@
 // Животные и монстры Кубокрафта (все свои): Пушок, Бурёнка, Курица, Житель, Тенёк, Огнёвка, Страж глубин.
 // Здесь же — фигурка игрока (для друга и вида со стороны).
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.2.2';
-import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.2.2';
-import { move, touching } from './physics.js?v=0.2.2';
-import { SEA, H } from './worldgen.js?v=0.2.2';
-import { lvl, armorMax } from './enchant.js?v=0.2.2';
-import { diff } from './player.js?v=0.2.2';
+import { G, DAY_LEN } from './g.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS, COLORS } from './blocks.js?v=0.3.0';
+import { move, touching } from './physics.js?v=0.3.0';
+import { SEA, H } from './worldgen.js?v=0.3.0';
+import { lvl, armorMax } from './enchant.js?v=0.3.0';
+import { diff } from './player.js?v=0.3.0';
 
 const matCache = new Map();
 function mat(color, emissive) {

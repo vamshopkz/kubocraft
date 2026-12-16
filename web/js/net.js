@@ -1,10 +1,12 @@
 // Игра с другом без серверов: устройства находят друг друга по коду из 6 цифр
 // (через бесплатный «почтовый ящик» MQTT, только для знакомства), а дальше говорят напрямую (WebRTC):
 // блоки, движения, чат и ГОЛОС идут прямо от друга к другу.
-import { G } from './g.js?v=0.2.2';
+import { G } from './g.js?v=0.3.0';
+import { VERSION } from './version.js?v=0.3.0';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ROOT = 'kubocraft/v1/r/';
+export const SRV = 'kubocraft/v1/srv/';   // открытые сервера (миры игроков)
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -60,30 +62,48 @@ export class Link {
   unsub(t) { this.subs.delete(t); const id = (this.pid = (this.pid % 60000) + 1); this.raw(packet(0xA2, [id >> 8, id & 255, ...strBytes(t)])); }
 }
 
+// что хозяин пересылает остальным игрокам в мире
+const FWD = new Set(['b', 'p', 'armor', 'c', 'sys', 'voice', 'chest', 'hello']);
+const rnd = () => Math.random().toString(36).slice(2, 8);
+const myNick = (def) => G.settings.nick || def;
+
+// Сеть: хозяин мира соединяется напрямую с каждым гостем (их может быть несколько — «сервер»),
+// и пересылает каждому, что делают остальные.
 export class Net {
   constructor() {
     this.id = Math.random().toString(36).slice(2, 10);
     this.links = [];
-    this.code = null; this.role = null; this.pc = null; this.dc = null;
-    this.connected = false; this.state = 'idle';
+    this.code = null; this.role = null;
+    this.peers = new Map();    // прямые соединения: id → { pc, dc, relay, connected, … }
+    this.players = new Map();  // другие игроки в мире: id → { nick, pos, avatar, … }
+    this.state = 'idle';
     this.voiceOn = false; this.mic = null;
-    this.friend = null;
     this.onStatus = null;
     this.seen = new Set();
-    this.relay = false;
-    this.audio = document.createElement('audio');
-    this.audio.autoplay = true;
-    document.body.append(this.audio);
+    this.server = null;        // { name, max } — мир открыт как сервер
+    this.srvLinks = [];
+  }
+  get connected() { for (const p of this.peers.values()) if (p.connected) return true; return false; }
+  get relay() { for (const p of this.peers.values()) if (p.connected && p.relay) return true; return false; }
+  // первый из игроков — для старых мест, где «друг» один
+  get friend() { return this.players.values().next().value || null; }
+  count() { return this.players.size + 1; }
+  player(key) {
+    let p = this.players.get(key);
+    if (!p) { p = { nick: 'Игрок', pos: null }; this.players.set(key, p); }
+    return p;
   }
 
   statusText() {
+    const names = [...this.players.values()].map((p) => p.nick);
     return {
       idle: 'Нажми «Показать код» или введи код друга.',
-      wait: `Код: ${this.code}. Скажи его другу — пусть введёт у себя.`,
-      joining: 'Ищу друга…',
+      wait: this.server ? `Сервер «${this.server.name}» открыт. Код: ${this.code}. Ждём игроков…` : `Код: ${this.code}. Скажи его другу — пусть введёт у себя.`,
+      joining: 'Ищу мир…',
       linking: 'Соединяемся напрямую…',
-      online: `Вы играете вместе${this.friend ? ' с ' + (this.friend.nick || 'другом') : ''}!${this.relay ? ' (через запасной путь, голоса нет)' : ''}`,
+      online: (names.length > 1 ? `В мире ${names.length + 1} ${names.length + 1 < 5 ? 'игрока' : 'игроков'}: ${names.join(', ')}` : `Вы играете вместе${names[0] ? ' с ' + names[0] : ''}!`) + (this.relay ? ' (через запасной путь, голоса нет)' : ''),
       lost: 'Связь пропала.',
+      full: 'На сервере нет мест. Попробуй позже.',
       fail: 'Не получилось соединиться. Попробуйте ещё раз.',
     }[this.state];
   }
@@ -94,7 +114,7 @@ export class Net {
     return this.links;
   }
   sig(topic, m) {
-    m.from = this.id; m.n = Math.random().toString(36).slice(2, 8);
+    m.from = this.id; m.n = rnd();
     for (const l of this.links_()) l.pub(ROOT + this.code + '/' + topic, m);
   }
 
@@ -114,152 +134,243 @@ export class Net {
     this.setState('joining');
     let tries = 0;
     clearInterval(this.knock);
+    const knock = () => this.sig('h', { type: 'knock', nick: myNick('Игрок') });
     this.knock = setInterval(() => {
       if (this.state !== 'joining' || ++tries > 20) { clearInterval(this.knock); if (this.state === 'joining') this.setState('fail'); return; }
-      this.sig('h', { type: 'knock', nick: G.settings.nick || 'Друг' });
+      knock();
     }, 1500);
-    this.sig('h', { type: 'knock', nick: G.settings.nick || 'Друг' });
+    knock();
+  }
+
+  // ---------- сервер: мир виден всем в списке «Серверы» ----------
+  openServer(name, max) {
+    if (this.role !== 'host' || !this.code) this.host();
+    this.closeServer();
+    this.server = { name, max };
+    const will = { topic: SRV + this.code, msg: { off: 1 } };
+    this.srvLinks = BROKERS.map((u) => new Link(u, () => {}, () => this.announce(), will));
+    clearInterval(this.srvT);
+    this.srvT = setInterval(() => this.announce(), 45000);
+    this.setState(this.connected ? 'online' : 'wait');
+  }
+  announce() {
+    if (!this.server || !G.meta) return;
+    const m = { name: this.server.name, nick: myNick('Игрок'), code: this.code, n: this.count(), max: this.server.max,
+      mode: G.meta.mode, diff: G.meta.diff, hardcore: !!G.meta.hardcore, ver: VERSION, t: Date.now() };
+    for (const l of this.srvLinks) l.pub(SRV + this.code, m, true);
+  }
+  closeServer() {
+    clearInterval(this.srvT);
+    if (this.server) for (const l of this.srvLinks) l.pub(SRV + this.code, null, true);
+    const ls = this.srvLinks;
+    setTimeout(() => ls.forEach((l) => l.close()), 800);
+    this.srvLinks = [];
+    this.server = null;
   }
 
   leave(silent) {
-    clearInterval(this.knock); clearTimeout(this.relayT);
-    if (this.dc) try { this.dc.close(); } catch { /* */ }
-    if (this.pc) try { this.pc.close(); } catch { /* */ }
+    clearInterval(this.knock);
+    for (const p of this.peers.values()) this.closePeer(p);
+    this.peers.clear();
+    for (const pl of this.players.values()) if (pl.avatar) G.scene.remove(pl.avatar);
+    this.players.clear();
     this.stopMic();
-    this.pc = null; this.dc = null; this.connected = false; this.relay = false; this.iceQ = []; this.peer = null;
-    if (this.friend && this.friend.avatar) G.scene.remove(this.friend.avatar);
-    this.friend = null;
+    if (!silent) this.closeServer();
     if (this.role === 'guest' && !silent && G.playing) { this.role = null; G.exitWorld(); }
     this.role = silent ? this.role : null;
     this.code = silent ? this.code : null;
     for (const l of this.links) l.close();
-    this.links = [];
+    this.links = []; this.relaySub = false;
     if (!silent) this.setState('idle');
     G.ui && G.ui.updateVoice();
   }
+  closePeer(p) {
+    clearTimeout(p.relayT);
+    p.connected = false;
+    if (p.dc) try { p.dc.close(); } catch { /* */ }
+    if (p.pc) try { p.pc.close(); } catch { /* */ }
+    p.audio.remove();
+  }
 
-  newPC(peer) {
+  newPeer(id, nick) {
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    this.pc = pc; this.peer = peer;
-    pc.onicecandidate = (e) => { if (e.candidate) this.sig(this.role === 'host' ? 'g/' + peer : 'h', { type: 'ice', c: e.candidate, to: peer }); };
-    pc.ontrack = (e) => { this.audio.srcObject = e.streams[0] || new MediaStream([e.track]); this.audio.play().catch(() => {}); };
+    const peer = { id, pc, dc: null, relay: false, connected: false, iceQ: [], nick: nick || 'Игрок', audio: document.createElement('audio') };
+    peer.audio.autoplay = true;
+    document.body.append(peer.audio);
+    this.peers.set(id, peer);
+    pc.onicecandidate = (e) => { if (e.candidate) this.sig(this.role === 'host' ? 'g/' + id : 'h', { type: 'ice', c: e.candidate, to: id }); };
+    pc.ontrack = (e) => { peer.audio.srcObject = e.streams[0] || new MediaStream([e.track]); peer.audio.play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
-      if (['failed', 'disconnected', 'closed'].includes(pc.connectionState) && this.connected && !this.relay) this.lost();
+      if (['failed', 'disconnected', 'closed'].includes(pc.connectionState) && peer.connected && !peer.relay) this.lost(peer);
     };
     // запасной путь, если напрямую не вышло
-    this.relayT = setTimeout(() => { if (!this.connected) this.startRelay(); }, 12000);
-    return pc;
+    peer.relayT = setTimeout(() => { if (!peer.connected) this.startRelay(peer); }, 12000);
+    return peer;
   }
 
   async onSignal(topic, m) {
     if (!m || m.from === this.id || this.seen.has(m.n)) return;
     this.seen.add(m.n);
+    if (m.to && m.to !== this.id) return;
     try {
-      if (m.type === 'relay') { if (m.to === this.id) this.onData(m.d); return; }
+      if (m.type === 'relay') { const p = this.peers.get(m.from); if (p) { if (!p.connected) this.startRelay(p); this.recv(p, m.d); } return; }
       if (this.role === 'host' && m.type === 'knock') {
-        if (this.connected || this.pc) { if (this.peer !== m.from) return; else return; }
-        this.setState('linking');
-        const pc = this.newPC(m.from);
-        pc.addTransceiver('audio', { direction: 'sendrecv' });
-        this.attachDC(pc.createDataChannel('game', { ordered: true }));
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        this.sig('g/' + m.from, { type: 'offer', sdp: pc.localDescription, to: m.from, nick: G.settings.nick || 'Хозяин' });
-      } else if (this.role === 'guest' && m.type === 'offer' && m.to === this.id && !this.pc) {
+        if (this.peers.has(m.from)) return;
+        const max = this.server ? this.server.max : 8;
+        if (this.peers.size + 1 >= max) { this.sig('g/' + m.from, { type: 'full', to: m.from }); return; }
+        if (!this.connected) this.setState('linking');
+        const peer = this.newPeer(m.from, m.nick);
+        const tr = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
+        if (this.mic) tr.sender.replaceTrack(this.mic.getAudioTracks()[0]).catch(() => {});
+        this.attachDC(peer, peer.pc.createDataChannel('game', { ordered: true }));
+        const offer = await peer.pc.createOffer();
+        await peer.pc.setLocalDescription(offer);
+        this.sig('g/' + m.from, { type: 'offer', sdp: peer.pc.localDescription, to: m.from, nick: myNick('Хозяин') });
+      } else if (this.role === 'guest' && m.type === 'full') {
+        clearInterval(this.knock);
+        this.setState('full');
+      } else if (this.role === 'guest' && m.type === 'offer' && !this.peers.size) {
         clearInterval(this.knock);
         this.setState('linking');
-        const pc = this.newPC(m.from);
-        pc.ondatachannel = (e) => this.attachDC(e.channel);
-        await pc.setRemoteDescription(m.sdp);
-        await this.flushIce();
-        const ans = await pc.createAnswer();
-        await pc.setLocalDescription(ans);
-        this.sig('h', { type: 'answer', sdp: pc.localDescription, to: m.from });
-      } else if (m.type === 'answer' && this.role === 'host' && this.pc && m.from === this.peer) {
-        await this.pc.setRemoteDescription(m.sdp);
-        await this.flushIce();
+        const peer = this.newPeer(m.from, m.nick);
+        peer.pc.ondatachannel = (e) => this.attachDC(peer, e.channel);
+        await peer.pc.setRemoteDescription(m.sdp);
+        await this.flushIce(peer);
+        const ans = await peer.pc.createAnswer();
+        await peer.pc.setLocalDescription(ans);
+        this.sig('h', { type: 'answer', sdp: peer.pc.localDescription, to: m.from });
+      } else if (m.type === 'answer' && this.role === 'host') {
+        const peer = this.peers.get(m.from);
+        if (!peer || peer.pc.remoteDescription) return;
+        await peer.pc.setRemoteDescription(m.sdp);
+        await this.flushIce(peer);
       } else if (m.type === 'ice') {
-        (this.iceQ = this.iceQ || []).push(m);
-        await this.flushIce();
+        const peer = this.peers.get(m.from);
+        if (!peer) return;
+        peer.iceQ.push(m);
+        await this.flushIce(peer);
       }
     } catch (e) { console.warn('связь', e); }
   }
 
-  async flushIce() {
-    if (!this.pc || !this.pc.remoteDescription || !this.iceQ) return;
-    const q = this.iceQ; this.iceQ = [];
-    for (const m of q) if (m.from === this.peer) { try { await this.pc.addIceCandidate(m.c); } catch { /* */ } }
+  async flushIce(peer) {
+    if (!peer.pc || !peer.pc.remoteDescription) return;
+    const q = peer.iceQ; peer.iceQ = [];
+    for (const m of q) { try { await peer.pc.addIceCandidate(m.c); } catch { /* */ } }
   }
 
-  attachDC(dc) {
-    this.dc = dc;
-    dc.onopen = () => this.opened();
-    dc.onmessage = (e) => { try { this.onData(JSON.parse(e.data)); } catch { /* */ } };
-    dc.onclose = () => { if (this.connected && !this.relay) this.lost(); };
+  attachDC(peer, dc) {
+    peer.dc = dc;
+    dc.onopen = () => this.opened(peer);
+    dc.onmessage = (e) => { try { this.recv(peer, JSON.parse(e.data)); } catch { /* */ } };
+    dc.onclose = () => { if (peer.connected && !peer.relay) this.lost(peer); };
   }
 
-  startRelay() {
-    if (this.connected || !this.peer) { if (!this.peer) this.setState('fail'); return; }
-    this.relay = true;
-    for (const l of this.links_()) l.sub(ROOT + this.code + '/x/' + this.id);
-    this.opened();
+  startRelay(peer) {
+    if (peer.connected) return;
+    peer.relay = true;
+    if (!this.relaySub) { this.relaySub = true; for (const l of this.links_()) l.sub(ROOT + this.code + '/x/' + this.id); }
+    this.opened(peer);
   }
 
-  opened() {
-    clearTimeout(this.relayT);
-    this.connected = true;
-    this.friend = { nick: 'Друг', pos: null };
+  opened(peer) {
+    clearTimeout(peer.relayT);
+    if (peer.connected) return;
+    peer.connected = true;
+    this.player(peer.id).nick = peer.nick;
     this.setState('online');
-    this.send({ t: 'hello', nick: G.settings.nick || (this.role === 'host' ? 'Хозяин' : 'Гость') });
-    if (this.role === 'host') G.sendWorldTo();
-    G.ui.addChat(null, 'Друг подключился! Голос — кнопка с микрофоном вверху.', true);
+    this.sendTo(peer, { t: 'hello', nick: myNick(this.role === 'host' ? 'Хозяин' : 'Игрок') });
+    if (this.role === 'host') {
+      // новенькому — кто уже в мире, и сам мир
+      for (const [k, pl] of this.players) if (k !== peer.id) this.sendTo(peer, { t: 'hello', nick: pl.nick, from: k });
+      G.sendWorldTo(peer);
+      this.announce();
+    } else G.ui.addChat(null, 'Соединились! Голос — кнопка с микрофоном вверху.', true);
   }
 
-  lost() {
-    this.connected = false;
-    G.ui.addChat(null, 'Связь с другом пропала.', true);
-    if (this.friend && this.friend.avatar) G.scene.remove(this.friend.avatar);
-    this.friend = null;
-    this.stopMic();
-    this.setState('lost');
-    if (this.role === 'guest') G.exitWorld();
+  lost(peer) {
+    if (!this.peers.has(peer.id)) return;
+    this.closePeer(peer);
+    this.peers.delete(peer.id);
+    if (this.role === 'host') {
+      this.dropPlayer(peer.id);
+      for (const q of this.peers.values()) this.sendTo(q, { t: 'bye', from: peer.id });
+      this.announce();
+      this.setState(this.connected ? 'online' : 'wait');
+    } else {
+      for (const pl of this.players.values()) if (pl.avatar) G.scene.remove(pl.avatar);
+      this.players.clear();
+      this.stopMic();
+      this.setState('lost');
+      G.ui.addChat(null, 'Связь с хозяином мира пропала.', true);
+      G.exitWorld();
+    }
+    G.ui.updateVoice();
+  }
+  dropPlayer(key) {
+    const pl = this.players.get(key);
+    if (!pl) return;
+    if (pl.avatar) G.scene.remove(pl.avatar);
+    this.players.delete(key);
+    G.ui.addChat(null, `${pl.nick} вышел из мира`, true);
   }
 
-  send(m) {
-    if (!this.connected) return;
-    if (this.relay) { for (const l of this.links) l.pub(ROOT + this.code + '/x/' + this.peer, { type: 'relay', to: this.peer, d: m, from: this.id, n: Math.random().toString(36).slice(2, 8) }); return; }
-    if (this.dc && this.dc.readyState === 'open') {
-      const s = JSON.stringify(m);
-      if (this.dc.bufferedAmount > 4e6 && m.t === 'p') return;
-      this.dc.send(s);
+  // всем, с кем есть связь
+  send(m) { for (const p of this.peers.values()) this.sendTo(p, m); }
+  sendTo(peer, m) {
+    if (!peer || !peer.connected) return;
+    if (peer.relay) { for (const l of this.links) l.pub(ROOT + this.code + '/x/' + peer.id, { type: 'relay', to: peer.id, d: m, from: this.id, n: rnd() }); return; }
+    if (peer.dc && peer.dc.readyState === 'open') {
+      if (peer.dc.bufferedAmount > 4e6 && m.t === 'p') return;
+      peer.dc.send(JSON.stringify(m));
     }
   }
 
-  onData(m) {
+  recv(peer, m) {
     if (!m || !m.t) return;
-    if (m.t === 'hello') { this.friend.nick = m.nick; this.onStatus && this.onStatus(); G.ui.addChat(null, `${m.nick} в игре`, true); return; }
-    if (m.t === 'c') { G.ui.addChat(m.nick || this.friend.nick, m.text); return; }
-    if (m.t === 'sys') { G.ui.addChat(null, m.text, true); return; }
-    if (m.t === 'voice') { G.ui.addChat(null, `${this.friend.nick} ${m.on ? 'включил' : 'выключил'} голос`, true); return; }
-    G.onNet(m);
+    let key = peer.id;
+    if (this.role === 'host') {
+      if (FWD.has(m.t)) { const f = { ...m, from: peer.id }; for (const q of this.peers.values()) if (q !== peer) this.sendTo(q, f); }
+    } else if (m.from) key = m.from;   // это другой игрок, хозяин переслал
+    this.handle(key, m);
   }
 
-  sendChat(text) { this.send({ t: 'c', text, nick: G.settings.nick || 'Друг' }); }
+  handle(key, m) {
+    if (m.t === 'hello') {
+      const p = this.player(key);
+      if (p.avatar && p.nick !== m.nick) { G.scene.remove(p.avatar); p.avatar = null; }
+      p.nick = m.nick;
+      this.onStatus && this.onStatus();
+      G.ui.addChat(null, `${m.nick} в игре`, true);
+      return;
+    }
+    if (m.t === 'bye') { this.dropPlayer(m.from); this.onStatus && this.onStatus(); return; }
+    if (m.t === 'c') { G.ui.addChat(m.nick || this.player(key).nick, m.text); return; }
+    if (m.t === 'sys') { G.ui.addChat(null, m.text, true); return; }
+    if (m.t === 'voice') { G.ui.addChat(null, `${this.player(key).nick} ${m.on ? 'включил' : 'выключил'} голос`, true); return; }
+    G.onNet(m, key);
+  }
+
+  sendChat(text) { this.send({ t: 'c', text, nick: myNick('Игрок') }); }
   chatSystem(text) { this.send({ t: 'sys', text }); }
 
   // ---------- голос ----------
   async toggleVoice() {
     if (!this.connected) { G.ui.toast('Голос работает, когда играешь с другом'); return; }
-    if (this.relay) { G.ui.toast('Голос не проходит через запасной путь'); return; }
+    const direct = [...this.peers.values()].filter((p) => p.connected && !p.relay);
+    if (!direct.length) { G.ui.toast('Голос не проходит через запасной путь'); return; }
     if (this.voiceOn) { this.stopMic(); }
     else {
       try {
         this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        const tr = this.pc.getTransceivers().find((t) => t.receiver.track && t.receiver.track.kind === 'audio') || this.pc.getTransceivers()[0];
-        await tr.sender.replaceTrack(this.mic.getAudioTracks()[0]);
-        if (tr.direction !== 'sendrecv') tr.direction = 'sendrecv';
+        const track = this.mic.getAudioTracks()[0];
+        for (const p of direct) {
+          const tr = p.pc.getTransceivers().find((t) => t.receiver.track && t.receiver.track.kind === 'audio') || p.pc.getTransceivers()[0];
+          await tr.sender.replaceTrack(track);
+          if (tr.direction !== 'sendrecv') tr.direction = 'sendrecv';
+          p.audio.play().catch(() => {});
+        }
         this.voiceOn = true;
-        this.audio.play().catch(() => {});
       } catch (e) {
         G.ui.toast('Нет доступа к микрофону — разреши его в браузере');
         this.voiceOn = false;
@@ -270,7 +381,28 @@ export class Net {
   }
   stopMic() {
     if (this.mic) { this.mic.getTracks().forEach((t) => t.stop()); this.mic = null; }
-    if (this.pc) for (const t of this.pc.getTransceivers()) { try { t.sender.replaceTrack(null); } catch { /* */ } }
+    for (const p of this.peers.values()) if (p.pc) for (const t of p.pc.getTransceivers()) { try { t.sender.replaceTrack(null); } catch { /* */ } }
     this.voiceOn = false;
   }
+}
+
+// список открытых серверов
+export class ServerList {
+  constructor(onChange) {
+    this.list = new Map();
+    this.onChange = onChange;
+    this.links = BROKERS.map((u) => { const l = new Link(u, (t, m, r) => this.onMsg(t, m, r, l)); return l; });
+    for (const l of this.links) l.sub(SRV + '+');
+  }
+  onMsg(t, m, retained, link) {
+    const code = t.slice(SRV.length);
+    const old = !m || m.off || !m.code || Date.now() - (m.t || 0) > 4 * 60000;
+    if (old) this.list.delete(code);
+    else this.list.set(code, m);
+    // закрытый или давно молчащий сервер — убираем его запись из «ящика», чтобы не копились
+    if (retained && m && (m.off || Date.now() - (m.t || 0) > 30 * 60000)) link.pub(t, null, true);
+    this.onChange && this.onChange();
+  }
+  fresh() { return [...this.list.values()].filter((m) => Date.now() - m.t < 4 * 60000).sort((a, b) => b.n - a.n || b.t - a.t); }
+  close() { for (const l of this.links) l.close(); }
 }

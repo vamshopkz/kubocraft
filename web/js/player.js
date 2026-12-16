@@ -1,11 +1,11 @@
 // Игрок: движение, здоровье, голод, воздух, инвентарь, одежда, ломание и установка блоков.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.2.2';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.2.2';
-import { move, touching } from './physics.js?v=0.2.2';
-import { unageKey } from './world.js?v=0.2.2';
-import { H } from './worldgen.js?v=0.2.2';
-import { lvl, armorLvl, armorMax } from './enchant.js?v=0.2.2';
+import { G, DAY_LEN } from './g.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.3.0';
+import { move, touching } from './physics.js?v=0.3.0';
+import { unageKey } from './world.js?v=0.3.0';
+import { H } from './worldgen.js?v=0.3.0';
+import { lvl, armorLvl, armorMax } from './enchant.js?v=0.3.0';
 
 // сложность мира: лёгкая / обычная / сложная (хардкор — всегда сложная)
 export const DIFF = { easy: { mob: 0.5, hunger: 0.7, starve: 10 }, normal: { mob: 1, hunger: 1, starve: 1 }, hard: { mob: 1.5, hunger: 1.2, starve: 0 } };
@@ -140,7 +140,7 @@ export class Player {
     }
     this.inv.fill(null); this.armor.fill(null);
     this.xp = 0; this.level = 0;
-    const msg = { fall: 'упал с высоты', lava: 'искупался в лаве', drown: 'утонул', starve: 'умер от голода', mob: 'побеждён', cactus: 'укололся о кактус', void: 'выпал из мира' }[why] || 'погиб';
+    const msg = { fall: 'упал с высоты', lava: 'искупался в лаве', drown: 'утонул', starve: 'умер от голода', mob: 'побеждён', cactus: 'укололся о кактус', void: 'выпал из мира', anvil: 'раздавлен наковальней', explode: 'взорвался' }[why] || 'погиб';
     G.ui.showDeath(msg);
     if (G.net) G.net.chatSystem(`${G.settings.nick || 'Игрок'} ${msg}`);
   }
@@ -208,9 +208,21 @@ export class Player {
       if (this.vel.y < -60) this.vel.y = -60;
       if (inp.jump && this.onGround) { this.vel.y = 8.6; this.exhaust(this.sprint ? 0.2 : 0.05); if (this.sprint) { this.vel.x *= 1.25; this.vel.z *= 1.25; } }
     }
+    // лестница: вперёд или прыжок — лезем вверх, присел — висим
+    if (t.climb && !this.flying) {
+      this.fallStart = null;
+      if (fwd > 0.1 || inp.jump) this.vel.y = 3.2;
+      else if (this.sneak) this.vel.y = 0;
+      else this.vel.y = Math.max(this.vel.y, -2.4);
+    }
     // автопрыжок на телефоне
     const prevX = this.pos.x, prevZ = this.pos.z;
+    const vyBefore = this.vel.y;
     move(w, this, dt, { sneak: this.sneak, step: this.flying ? 0 : 0.6 });
+    // блок слизи подбрасывает
+    if (this.onGround && vyBefore < -4 && !this.sneak && BLOCKS[w.get(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.05), Math.floor(this.pos.z))].bounce) {
+      this.vel.y = -vyBefore * 0.82; this.onGround = false; this.fallStart = null; G.sfx.play('bounce');
+    }
     if (inp.autoJump && this.hitWall && this.onGround && !this.flying && (Math.abs(fwd) + Math.abs(side)) > 0.3) this.vel.y = 8.6;
     if (this.flying && this.onGround) this.flying = false;
 
@@ -355,6 +367,8 @@ export class Player {
     const w = G.world, b = h.b;
     const it = this.heldItem;
     w.set(h.x, h.y, h.z, 0);
+    // дверь — сразу обе половинки
+    if (b.door) { const oy = b.door === 'lo' ? 1 : -1; if (BLOCKS[w.get(h.x, h.y + oy, h.z)].door) w.set(h.x, h.y + oy, h.z, 0); }
     // вода затекает в дыру, если рядом вода
     if (b.id !== BY_KEY.water.id) {
       for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) {
@@ -378,8 +392,8 @@ export class Player {
           if (Math.random() < 0.14) drops.push(['seeds', 1]);
         } else if (b.key === 'melon') drops.push(['melon_slice', 3 + (Math.random() * 5 | 0)]);
         else if (b.crop) { const st = h.v >> 12; if (st >= 3) { drops.push(['wheat', 1]); drops.push(['seeds', 1 + (Math.random() * 3 | 0)]); } else drops.push(['seeds', 1]); }
-        else if (b.key === 'gravel' && Math.random() < 0.1) drops.push(['coal', 1]);
-        else if (b.drop) drops.push([b.drop, b.drop === 'copper' ? 1 + (Math.random() * 3 | 0) : b.drop === 'lapis' ? 4 + (Math.random() * 5 | 0) : 1]);
+        else if (b.key === 'gravel' && Math.random() < 0.1) drops.push(['flint', 1]);
+        else if (b.drop) drops.push([b.drop, b.dropN ? b.dropN[0] + (Math.random() * (b.dropN[1] - b.dropN[0] + 1) | 0) : b.drop === 'copper' ? 1 + (Math.random() * 3 | 0) : b.drop === 'lapis' ? 4 + (Math.random() * 5 | 0) : 1]);
         const held = this.held;
         if (lvl(held, 'silk') && ITEMS[b.key] && !b.crop && b.drop !== b.key) { drops.length = 0; drops.push([b.key, 1]); }
         else if (lvl(held, 'fortune') && b.xp) for (const d of drops) d[1] *= Math.max(1, Math.floor(Math.random() * (lvl(held, 'fortune') + 2)));
@@ -420,6 +434,28 @@ export class Player {
     if (it && it.use === 'portal' && h) { G.buildPortal(h); this.useHeld(); return; }
     if (!h) return;
     const b = h.b;
+    // яйцо призыва: по клетке призыва — меняет, кого она зовёт; по земле — появляется существо
+    if (it && it.use === 'egg') {
+      if (b.spawner) { w.set(h.x, h.y, h.z, b.id, G.spawners.kindIndex(it.mob)); G.ui.toast('Клетка теперь призывает: ' + G.spawners.kindName(it.mob)); if (!this.creative) this.useHeld(); return; }
+      const sx = h.x + h.nx + 0.5, sy = h.y + h.ny + (h.ny < 0 ? -1 : 0), sz = h.z + h.nz + 0.5;
+      G.mobs.spawn(it.mob, sx, sy, sz);
+      G.sfx.play('pop'); this.swing = 1;
+      if (!this.creative) this.useHeld();
+      return;
+    }
+    // огниво — поджечь динамит
+    if (it && it.use === 'ignite' && b.tnt) { w.set(h.x, h.y, h.z, 0); G.tnt.prime(h.x, h.y, h.z, 4); this.wearHeld(1); this.swing = 1; return; }
+    if (!this.sneak || !it) {
+      if (b.door) {
+        if (b.key.startsWith('iron')) { G.ui.toast('Железную дверь рукой не открыть'); return; }
+        const lo = b.door === 'lo' ? h.y : h.y - 1;
+        const nst = (h.v >> 12) ^ 4;
+        for (const yy of [lo, lo + 1]) { const v = w.getV(h.x, yy, h.z); if (BLOCKS[v & 4095].door) w.set(h.x, yy, h.z, v & 4095, ((v >> 12) & 3) | (nst & 4)); }
+        G.sfx.play('place', 'wood'); this.swing = 1; return;
+      }
+      if (b.note) { const p = ((h.v >> 12) + 1) % 16; w.set(h.x, h.y, h.z, b.id, p); G.sfx.note(p); G.ui.toast('Нота ' + (p + 1) + ' из 16', 900); this.swing = 1; return; }
+      if (b.jukebox) { G.sfx.melody(); G.ui.toast('Проигрыватель играет мелодию', 1400); this.swing = 1; return; }
+    }
     // блоки, которыми пользуются
     if (!this.sneak || !it) {
       if (b.station) { G.ui.openStation(b.station, h); return; }
@@ -455,7 +491,16 @@ export class Player {
     if (nb.solid && this.intersects(x, y, z)) return;
     if (nb.solid && G.mobs && G.mobs.blocking(x, y, z)) return;
     const st = this.placeState(nb, h);
+    if (nb.door) {
+      const top = BY_KEY[nb.key + '_top'];
+      if (!top || !replaceable(BLOCKS[w.get(x, y + 1, z)]) || this.intersects(x, y + 1, z)) return;
+      w.set(x, y, z, nb.id, st); w.set(x, y + 1, z, top.id, st);
+      G.sfx.play('place', nb.sound); this.swing = 1; this.useHeld();
+      return;
+    }
+    if (nb.shape === 'ladder' && h.ny !== 0 && !BLOCKS[w.get(x + [0, 1, 0, -1][st], y, z + [-1, 0, 1, 0][st])].solid) return;
     w.set(x, y, z, nb.id, st);
+    if (nb.sponge) G.soak(x, y, z);
     G.sfx.play('place', nb.sound);
     this.swing = 1;
     this.useHeld();
@@ -469,6 +514,8 @@ export class Player {
     const upper = h.ny === -1 || (h.ny === 0 && fy > 0.5);
     if (b.shape === 'stairs') return look | (upper ? 4 : 0);
     if (b.shape === 'slab') return upper ? 1 : 0;
+    if (b.shape === 'ladder') return h.nz === 1 ? 0 : h.nx === -1 ? 1 : h.nz === -1 ? 2 : h.nx === 1 ? 3 : look;
+    if (b.shape === 'door') return look;
     if (b.rot === 'axis') return h.nx ? 1 : h.nz ? 2 : 0;
     if (b.rot === 'facing') return (look + 2) % 4;
     return 0;
