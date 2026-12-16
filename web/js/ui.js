@@ -1,15 +1,16 @@
 // Интерфейс Кубокрафта: меню, инвентарь и крафт, сундук, чат с голосом, мини-карта, полоски здоровья.
-import { G, DAY_LEN } from './g.js?v=0.3.0';
-import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.3.0';
-import { RECIPES, TAGS } from './recipes.js?v=0.3.0';
-import { INV } from './player.js?v=0.3.0';
-import { isTouch } from './input.js?v=0.3.0';
-import { saveSettings } from './storage.js?v=0.3.0';
-import { VERSION } from './version.js?v=0.3.0';
-import { ServerList } from './net.js?v=0.3.0';
-import { BIOMES } from './worldgen.js?v=0.3.0';
-import { structName } from './structures.js?v=0.3.0';
-import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel } from './enchant.js?v=0.3.0';
+import { G, DAY_LEN } from './g.js?v=0.4.0';
+import { BLOCKS, BY_KEY, ITEMS, CATS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.0';
+import { RECIPES, TAGS } from './recipes.js?v=0.4.0';
+import { INV } from './player.js?v=0.4.0';
+import { isTouch } from './input.js?v=0.4.0';
+import { saveSettings } from './storage.js?v=0.4.0';
+import { VERSION } from './version.js?v=0.4.0';
+import { ServerList } from './net.js?v=0.4.0';
+import { BIOMES } from './worldgen.js?v=0.4.0';
+import { structName } from './structures.js?v=0.4.0';
+import { lvl, hasEnch, describe, allBooks, tableOptions, countShelves, enchantable, anvilCombine, grind, enchLabel, enchFor, enchOnly } from './enchant.js?v=0.4.0';
+import { fxName, FX } from './effects.js?v=0.4.0';
 
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
@@ -137,6 +138,9 @@ export class UI {
     this.hurtEl = h('div', { class: 'hurt' });
     this.portalEl = h('div', { class: 'portal-glow' });
     this.cross = h('div', { class: 'cross' });
+    this.fxEl = h('div', { class: 'fxlist' });
+    this.bossEl = h('div', { class: 'bossbar', style: 'display:none' }, h('b'), h('div', { class: 'bb' }, h('i')));
+    hud.append(this.fxEl, this.bossEl);
     hud.append(this.hurtEl, this.portalEl, this.minimap, this.topbar, this.cross, this.chatlog, this.toasts, this.itemName,
       h('div', { class: 'bottom' }, this.bars, this.xpbar, this.hotbar), this.debug);
   }
@@ -217,8 +221,19 @@ export class UI {
     if (!s || !ITEMS[s.k] || (isTouch && !force)) { t.style.display = 'none'; return; }
     t.innerHTML = '';
     t.append(h('b', { class: hasEnch(s) ? 'en' : '' }, this.itemTitle(s)));
-    for (const d of describe(s)) t.append(h('div', { class: d.startsWith('Проклятие') ? 'curse' : '' }, d));
+    const ids = s.e ? Object.keys(s.e) : [];
+    describe(s).forEach((d, i) => {
+      const id = ids[i];
+      t.append(h('div', { class: d.startsWith('Проклятие') ? 'curse' : '' }, d));
+      // на книге видно, для чего этот чар
+      if (s.k === 'ench_book' && id) t.append(h('small', { class: enchOnly(id) ? 'only' : 'for' }, (enchOnly(id) ? 'только для: ' : 'для: ') + enchFor(id)));
+    });
     const it = ITEMS[s.k];
+    // зелья: что они делают
+    if (it.fx) {
+      if (!it.fx.length) t.append(h('small', {}, 'Без эффекта'));
+      for (const [e, l, sec] of it.fx) t.append(h('div', { class: FX[e] && e === 'harm' || e === 'poison' || e === 'slow' || e === 'weak' ? 'curse' : 'fxl' }, fxName(e, l) + (sec ? ` (${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')})` : '')));
+    }
     if (it.dur) t.append(h('small', {}, `Прочность: ${it.dur - (s.d || 0)} / ${Math.round(it.dur)}`));
     t.style.display = 'block';
     const r = el.getBoundingClientRect();
@@ -240,6 +255,29 @@ export class UI {
   }
   hurtFlash() { this.hurtEl.classList.remove('on'); void this.hurtEl.offsetWidth; this.hurtEl.classList.add('on'); }
   portalGlow(v) { this.portalEl.style.opacity = v; }
+  // полоска здоровья босса (Визор, Дракон)
+  bossBar(m) {
+    const el = this.bossEl;
+    if (!el) return;
+    if (!m) { el.style.display = 'none'; this._boss = null; return; }
+    el.style.display = '';
+    if (this._boss !== m) { this._boss = m; el.querySelector('b').textContent = m.k.name; }
+    el.querySelector('i').style.width = Math.max(0, m.hp / (m.maxHp || m.k.hp) * 100) + '%';
+  }
+  // эффекты зелий справа сверху
+  drawFx() {
+    const p = G.player, el = this.fxEl;
+    if (!el || !p) return;
+    const list = Object.entries(p.fx || {}).filter(([, e]) => e.t > 0);
+    const key = list.map(([id, e]) => id + e.l + Math.ceil(e.t)).join();
+    if (key === this._fxKey) return;
+    this._fxKey = key;
+    el.innerHTML = '';
+    for (const [id, e] of list) {
+      const sec = Math.ceil(e.t);
+      el.append(h('div', { class: 'fx' }, h('i', { style: `background:${FX[id] ? FX[id][1] : '#999'}` }), h('span', {}, fxName(id, e.l)), h('small', {}, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`)));
+    }
+  }
   particles(x, y, z, b) { G.items && G.items.particles(x, y, z, b); }
   setTarget(t) { G.setOutline && G.setOutline(t); }
   setBreak(p, t) { G.setCrack && G.setCrack(p, t); }
@@ -291,7 +329,7 @@ export class UI {
     }
     const c = G.world.gen.column(px, pz);
     const st = G.dim === 'overworld' ? G.structureAt(px, pz, Math.floor(p.pos.y)) : null;
-    this.mapInfo.textContent = `${px}, ${Math.floor(p.pos.y)}, ${pz} · ${G.dim === 'hell' ? 'Пекло' : st ? structName(st) : BIOMES[c.biome] || ''}`;
+    this.mapInfo.textContent = `${px}, ${Math.floor(p.pos.y)}, ${pz} · ${G.dim === 'hell' ? 'Пекло' : G.dim === 'end' ? 'Эндермир' : st ? structName(st) : BIOMES[c.biome] || ''}`;
     this.minimap.querySelector('.map-arrow').style.transform = `translate(-50%,-50%) rotate(${-p.yaw}rad)`;
   }
 
@@ -502,6 +540,18 @@ export class UI {
       'Нотный блок: нажми — сменится нота (16 нот). Проигрыватель играет мелодию.',
       'Нажми на любую вещь в инвентаре — над ней появится её название.',
       'Серверы: в паузе нажми «Открыть сервер» — твой мир появится в списке «Серверы» у всех. Зайти могут до 8 игроков, пока ты в игре.',
+      'В некоторых джунглях растёт бамбук — там живут панды. Бамбук ломается сразу весь, если сломать нижний.',
+      'Седой лес: серые деревья и висячий мох. Ночью открываются глазоцветы, а из Сердца в стволе выходит Скрипень. Он двигается, только пока на него не смотришь. Сломай Сердце — Скрипень рассыплется.',
+      'Око Края (жемчуг Края + огненный порошок): брось его — оно полетит в сторону Крепости. Иди за ним. Иногда око разбивается. Когда Крепость прямо под тобой — копай вниз.',
+      'В Крепости есть комната с порталом: 12 рамок над лавой. Вставь Око в каждую пустую рамку — портал откроется. Команда /найти крепость подскажет, где она.',
+      'В Эндермире живёт Дракон. Кристаллы на столбах лечат его — сначала разбей их (стрелами или рукой). Побеждённый дракон оставляет портал домой и Яйцо дракона.',
+      'Жемчуг Края бросают правой кнопкой — переносит туда, куда упал, но немного ранит. Иногда из него вылезает чешуйница Края.',
+      'Визор: поставь песок душ буквой Т (4 блока) и сверху 3 черепа чёрного скелета. Беги! Черепа выпадают из чёрных скелетов в Пекле.',
+      'Голем: 4 железных блока буквой Т и тыква сверху. Снеговик: 2 снежных блока и тыква.',
+      'Варочная стойка: 3 бутылки воды + пекельный нарост = странное зелье. Потом добавка: сахар — скорость, золотая морковь — ночное зрение и т. д. Светящаяся пыль — сильнее (II), красная пыль — дольше, порох — взрывное, драконье дыхание — оседающее.',
+      'Бутылку наполняют, нажав по воде. Пить зелье — держать правую кнопку.',
+      'Некоторые чары только для одной вещи: Жатва и Вспашка — мотыга, Широкий копатель и Клад — лопата, Лесоруб и Раскол — топор, Жила — кирка, Вампир — меч, Рывок — копьё, Ночной глаз — шлем, Устойчивость — нагрудник. На книге написано «только для: …».',
+      'Костная мука растит ростки и траву. Тотем бессмертия спасает от смерти, если он лежит на панели внизу.',
     ];
     const body = h('div', { class: 'help' },
       h('h3', {}, 'Управление'),
@@ -1034,7 +1084,7 @@ export class UI {
   }
 
   // где делается рецепт
-  whereName(at) { return { bench: 'верстак', furnace: 'печь', cutter: 'камнерез', loom: 'ткацкий станок', smith: 'кузнечный стол' }[at] || ''; }
+  whereName(at) { return { bench: 'верстак', furnace: 'печь', cutter: 'камнерез', loom: 'ткацкий станок', smith: 'кузнечный стол', brew: 'варочная стойка' }[at] || ''; }
   stationOk(r, st) {
     if (st === 'furnace') return r.at === 'furnace';
     if (st === 'smoker') return r.at === 'furnace' && ITEMS[r.out].cat === 'food';
@@ -1124,7 +1174,7 @@ export class UI {
     if (!G.playing) return;
     const p = G.player;
     if (p.spectator) return;
-    const LIST = ['furnace', 'smoker', 'blast', 'loom', 'cutter'];
+    const LIST = ['furnace', 'smoker', 'blast', 'loom', 'cutter', 'brew'];
     const listMode = LIST.includes(station);
     const size = station === 'bench' ? 9 : 4;
     const grid = new Array(size).fill(null);
@@ -1162,7 +1212,7 @@ export class UI {
     const searchEl = h('input', { class: 'search', placeholder: 'Поиск…', oninput: (e) => { search = e.target.value.toLowerCase(); drawRight(); } });
     const tabs = h('div', { class: 'tabs' });
     const list = h('div', { class: 'rlist' });
-    const SNAME = { furnace: 'печи', smoker: 'коптильни', blast: 'плавильной печи', loom: 'ткацкого станка', cutter: 'камнереза' };
+    const SNAME = { furnace: 'печи', smoker: 'коптильни', blast: 'плавильной печи', loom: 'ткацкого станка', cutter: 'камнереза', brew: 'варочной стойки: 3 бутылки + 1 добавка' };
     const drawRight = () => {
       tabs.innerHTML = '';
       const T = [['craft', listMode ? 'Что можно сделать' : 'Рецепты'], ...(p.creative && !listMode ? CATS : [])];
@@ -1204,7 +1254,9 @@ export class UI {
         if (!shown) list.append(h('div', { class: 'empty' }, 'Ничего не найдено'));
       } else {
         list.className = 'rlist palette';
-        const pal = (st) => {
+        const todo = [];
+        const pal = (st) => todo.push(st);
+        const make = (st) => {
           const el = h('div', { class: 'pitem' + (hasEnch(st) ? ' ench' : '') }, h('img', { src: G.atlas.icon(st.k) }));
           this.tipOn(el, () => st);
           el.addEventListener('click', (e) => {
@@ -1214,7 +1266,7 @@ export class UI {
             else this.setCursor({ ...st, e: st.e ? { ...st.e } : undefined, n: st.e ? 1 : it.stack });
             G.sfx.play('click');
           });
-          list.append(el);
+          return el;
         };
         for (const it of Object.values(ITEMS)) {
           if (it.key === 'ench_book' || (it.block !== undefined && BLOCKS[it.block].hidden)) continue;
@@ -1223,11 +1275,28 @@ export class UI {
           pal({ k: it.key, n: 1 });
         }
         if (tab === 'ench' || search) for (const b of allBooks()) if (!search || describe(b).join(' ').toLowerCase().includes(search) || 'книга'.includes(search)) pal(b);
+        // книг очень много — показываем по 240, остальные появляются при прокрутке вниз
+        let at = 0;
+        const more = h('div', { class: 'more' }, 'Ещё…');
+        const batch = () => {
+          const frag = document.createDocumentFragment();
+          for (const st of todo.slice(at, at + 240)) frag.append(make(st));
+          at += 240;
+          more.remove();
+          list.append(frag);
+          if (at < todo.length) { more.textContent = `Ещё ${todo.length - at}…`; list.append(more); }
+        };
+        batch();
+        if (tab === 'ench' && !search) list.prepend(h('div', { class: 'craft-where' }, `Книг чар: ${todo.length}. Наведи или нажми — видно, для какой вещи чар.`));
+        more.onclick = batch;
+        if (this._palObs) this._palObs.disconnect();
+        this._palObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && at < todo.length) { batch(); this._palObs.observe(more); } }, { rootMargin: '200px' });
+        this._palObs.observe(more);
       }
     };
     right.append(tabs, searchEl, list);
     drawRight();
-    const title = listMode ? BLOCKS[BY_KEY[{ furnace: 'furnace', smoker: 'smoker', blast: 'blast_furnace', loom: 'loom', cutter: 'stonecutter' }[station]].id].name
+    const title = listMode ? BLOCKS[BY_KEY[{ furnace: 'furnace', smoker: 'smoker', blast: 'blast_furnace', loom: 'loom', cutter: 'stonecutter', brew: 'brewing_stand' }[station]].id].name
       : station === 'bench' ? 'Верстак' : p.creative ? 'Инвентарь — творчество' : 'Инвентарь';
     const el = this.panel(title, h('div', { class: 'invwrap' }, h('div', { class: 'left' }, craftBox, doll, inv.el), right), { cls: 'inventory' });
     this.open({
@@ -1248,7 +1317,7 @@ export class UI {
 
   // правая кнопка по станку
   openStation(st, h0) {
-    if (st === 'bench' || ['furnace', 'smoker', 'blast', 'loom', 'cutter'].includes(st)) return this.openInventory(st);
+    if (st === 'bench' || ['furnace', 'smoker', 'blast', 'loom', 'cutter', 'brew'].includes(st)) return this.openInventory(st);
     if (st === 'enchant') return this.openEnchant(h0);
     if (st === 'anvil') return this.openAnvil(h0);
     if (st === 'grind') return this.openGrind();
@@ -1498,7 +1567,7 @@ export class UI {
     const t = ((G.time / DAY_LEN) % 1 + 1) % 1;
     const hours = Math.floor(((t + 0.25) % 1) * 24);
     this.debug.textContent = this.debugOn
-      ? `Кубокрафт ${VERSION} · ${fps} к/с\nXYZ: ${p.pos.x.toFixed(1)} / ${p.pos.y.toFixed(1)} / ${p.pos.z.toFixed(1)}\nЧанков: ${G.world.chunks.size} · Существ: ${G.mobs.list.length}\nВремя: ${hours}:00 · ${G.dim === 'hell' ? 'Пекло' : 'Обычный мир'}`
+      ? `Кубокрафт ${VERSION} · ${fps} к/с\nXYZ: ${p.pos.x.toFixed(1)} / ${p.pos.y.toFixed(1)} / ${p.pos.z.toFixed(1)}\nЧанков: ${G.world.chunks.size} · Существ: ${G.mobs.list.length}\nВремя: ${hours}:00 · ${G.dim === 'hell' ? 'Пекло' : G.dim === 'end' ? 'Эндермир' : 'Обычный мир'}`
       : `${fps} к/с`;
   }
 }

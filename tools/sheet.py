@@ -81,6 +81,21 @@ def icon(e, size=64):
         return iso_boxes(e['tex'], [(0, 0, 0, 1, .5, 1)], size)
     if e['shape'] == 'stairs':
         return iso_boxes(e['tex'], [(0, 0, 0, 1, .5, 1), (0, .5, 0, 1, 1, .5)], size)
+    if e.get('layers'):
+        im = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+        for L in e['layers']:
+            name, col = L[0], (L[1] if len(L) > 1 else None)
+            t = tex(name)
+            if col:
+                c = col.lstrip('#') if isinstance(col, str) else '%06x' % col
+                cr, cg, cb = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+                t = t.copy(); q = t.load()
+                for y in range(16):
+                    for x in range(16):
+                        r, g, b, a = q[x, y]
+                        q[x, y] = (r * cr // 255, g * cg // 255, b * cb // 255, a)
+            im.alpha_composite(t)
+        return im.resize((48, 48), Image.NEAREST)
     name = e['icon'] or e['tex']['side']
     im = tex(name)
     if e['dyeable']:
@@ -111,7 +126,8 @@ def wrap(text, width):
 
 CATS = [('build', 'Стройка'), ('nature', 'Природа'), ('stairs', 'Ступеньки и плиты'), ('color', 'Цветные'),
         ('ores', 'Руды и металлы'), ('deco', 'Утварь'), ('plants', 'Растения'), ('hell', 'Пекло'),
-        ('tools', 'Инструменты'), ('armor', 'Одежда'), ('food', 'Еда'), ('items', 'Вещи и краски')]
+        ('tools', 'Инструменты'), ('armor', 'Одежда'), ('food', 'Еда'), ('items', 'Вещи и краски'),
+        ('potion', 'Зелья'), ('eggs', 'Яйца призыва')]
 
 
 def render(cats, fname, title):
@@ -143,5 +159,6 @@ def render(cats, fname, title):
 
 render(CATS[:4], 'vse_bloki_1.png', 'Кубокрафт — все блоки (часть 1)')
 render(CATS[4:8], 'vse_bloki_2.png', 'Кубокрафт — все блоки (часть 2)')
-render(CATS[8:], 'vse_veshi.png', 'Кубокрафт — все вещи')
+render(CATS[8:12], 'vse_veshi.png', 'Кубокрафт — все вещи')
+render(CATS[12:], 'vse_zelya_yaica.png', 'Кубокрафт — зелья и яйца призыва')
 print('ok')

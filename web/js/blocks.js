@@ -17,6 +17,9 @@
 //   light  — светится (0..15)
 //   sound  — звук: stone, wood, dirt, grass, sand, snow, glass, fluff, metal
 
+import { MOBS } from './mobdata.js?v=0.4.0';
+import { BASES, WATER, potionVariants } from './potions.js?v=0.4.0';
+
 export const BLOCKS = [];
 export const BY_KEY = {};
 export const ITEMS = {};
@@ -25,7 +28,7 @@ export const ITEMS = {};
 export const CATS = [
   ['build', 'Стройка'], ['nature', 'Природа'], ['stairs', 'Ступеньки'], ['color', 'Цветные'],
   ['ores', 'Руды'], ['deco', 'Утварь'], ['plants', 'Растения'], ['hell', 'Пекло'],
-  ['tools', 'Инструменты'], ['armor', 'Одежда'], ['food', 'Еда'], ['items', 'Вещи'], ['ench', 'Чары'],
+  ['tools', 'Инструменты'], ['armor', 'Одежда'], ['food', 'Еда'], ['items', 'Вещи'], ['ench', 'Чары'], ['potion', 'Зелья'], ['eggs', 'Яйца'],
 ];
 
 const DEF = {
@@ -352,6 +355,46 @@ for (const k of STAIRS2) {
   block(`${k}_slab`, `Плита: ${b.name.toLowerCase()}`, tex, { ...base, shape: 'slab' });
 }
 
+// --- 0.4: бамбук, Седой лес, Эндермир, зелья, черепа ---
+block('bamboo', 'Бамбук', { top: 'bamboo_top', side: 'bamboo_stalk' }, { opaque: false, pass: 'cutout', shape: 'pole', hard: 0.5, tool: 'axe', sound: 'wood', cat: 'plants', iconTex: 'items/bamboo' });
+block('sugar_cane', 'Тростник', 'sugar_cane', { ...PLANT, iconTex: 'items/sugar_cane' });
+block('hell_wart_plant', 'Пекельный нарост', 'hell_wart_plant', { ...PLANT, cat: 'hell', drop: 'hell_wart', dropN: [1, 3], hidden: true });
+block('pale_oak_log', 'Седое бревно', { top: 'pale_oak_log_top', side: 'pale_oak_log_side' }, { ...WOOD, ...NAT, rot: 'axis', tags: ['log'] });
+block('stripped_pale_oak_log', 'Ошкуренное седое бревно', { top: 'stripped_pale_oak_log_top', side: 'stripped_pale_oak_log_side' }, { ...WOOD, rot: 'axis', tags: ['log'] });
+block('pale_oak_planks', 'Седые доски', 'pale_oak_planks', { ...WOOD, tags: ['planks'] });
+block('pale_oak_leaves', 'Седые листья', 'pale_oak_leaves', { opaque: false, pass: 'cutout', hard: 0.2, sound: 'grass', leaves: true, cat: 'plants', drop: null, flammable: true });
+block('pale_oak_fence', 'Седой забор', 'pale_oak_planks', { opaque: false, shape: 'fence', hard: 2, tool: 'axe', sound: 'wood', fence: true, cat: 'deco', iconCube: true, tags: ['fence'] });
+for (const [k, n, t] of [['pale_oak_planks', 'седые доски', 'pale_oak_planks'], ['resin_bricks', 'смоляные кирпичи', 'resin_bricks']]) {
+  const base = { hard: 2, tool: k.startsWith('pale') ? 'axe' : 'pick', tier: k.startsWith('pale') ? 0 : 1, sound: k.startsWith('pale') ? 'wood' : 'stone', opaque: false, cat: 'stairs', tags: k.startsWith('pale') ? ['wood_shape'] : [] };
+  if (k === 'resin_bricks') block('resin_bricks', 'Смоляные кирпичи', 'resin_bricks', PICK(1, 1.5));
+  block(`${k}_stairs`, `Ступеньки: ${n}`, t, { ...base, shape: 'stairs' });
+  block(`${k}_slab`, `Плита: ${n}`, t, { ...base, shape: 'slab' });
+}
+block('pale_moss_block', 'Седой мох', 'pale_moss', { hard: 0.1, tool: 'hoe', sound: 'grass', cat: 'nature' });
+block('pale_moss_carpet', 'Седой мшистый ковёр', 'pale_moss', { solid: false, opaque: false, pass: 'cutout', shape: 'carpet', hard: 0.1, sound: 'grass', cat: 'plants' });
+block('pale_hanging_moss', 'Седой висячий мох', 'pale_hanging_moss', { ...PLANT, hangs: true });
+block('eyeblossom', 'Глазоцвет', 'eyeblossom_closed', { ...PLANT, eyeblossom: 'eyeblossom_open' });
+block('eyeblossom_open', 'Открытый глазоцвет', 'eyeblossom_open', { ...PLANT, light: 4, eyeblossom: 'eyeblossom' });
+block('resin_clump', 'Комок смолы', 'resin_clump', { ...PLANT, cat: 'nature' });
+block('resin_block', 'Блок смолы', 'resin_block', { hard: 0.3, sound: 'dirt', cat: 'build' });
+block('chiseled_resin_bricks', 'Резные смоляные кирпичи', 'chiseled_resin_bricks', PICK(1, 1.5));
+block('creaking_heart', 'Сердце скрипня', { top: 'creaking_heart_top', side: 'creaking_heart_side' }, { ...WOOD, rot: 'axis', cat: 'nature', light: 3 });
+block('end_frame', 'Рамка портала Эндермира', { top: 'end_frame_top', side: 'end_frame_side', bottom: 'star_stone' }, { opaque: false, shape: 'frame', hard: Infinity, sound: 'stone', cat: 'deco', iconCube: true, light: 1 });
+block('end_frame_eye', 'Рамка портала с Оком', { top: 'end_frame_top_eye', side: 'end_frame_side', bottom: 'star_stone' }, { opaque: false, shape: 'frame', hard: Infinity, sound: 'stone', cat: 'deco', iconCube: true, light: 3, drop: null });
+block('end_portal', 'Портал в Эндермир', 'end_portal', { solid: false, opaque: false, selectable: false, shape: 'carpet', pass: 'solid', hard: Infinity, drop: null, light: 15, endPortal: true, cat: 'deco', hidden: true });
+block('end_rod', 'Эндер-жезл', 'end_rod', { solid: false, opaque: false, pass: 'cutout', shape: 'torch', hard: 0, light: 14, sound: 'glass', cat: 'deco', iconTex: 'items/end_rod' });
+block('chorus_plant', 'Хорус', 'chorus_plant', { opaque: false, pass: 'cutout', shape: 'pole', hard: 0.4, tool: 'axe', sound: 'wood', drop: 'chorus_fruit', cat: 'plants' });
+block('chorus_flower', 'Цветок хоруса', 'chorus_flower', { opaque: false, pass: 'cutout', hard: 0.4, tool: 'axe', sound: 'wood', cat: 'plants' });
+block('dragon_egg', 'Яйцо дракона', 'dragon_egg', { opaque: false, shape: 'egg', hard: 3, light: 1, sound: 'stone', cat: 'deco', iconCube: true });
+block('end_crystal', 'Кристалл Края', 'end_crystal', { opaque: false, pass: 'cutout', shape: 'crystal', hard: 0, light: 15, crystal: true, sound: 'glass', cat: 'deco', iconCube: true, drop: null });
+block('brewing_stand', 'Варочная стойка', { top: 'brewing_top', side: 'brewing_side', bottom: 'cobble' }, { ...STATION, shape: 'brew', ...PICK(1, 0.5), station: 'brew', light: 1, iconTex: 'items/brewing_stand' });
+const HEAD = { opaque: false, shape: 'head', hard: 1, sound: 'stone', cat: 'deco', rot: 'facing', iconCube: true };
+for (const [k, n] of [['wither_skull', 'Череп чёрного скелета'], ['skeleton_skull', 'Череп костяка'], ['zombie_head', 'Голова гниляка'], ['creeper_head', 'Голова шипуна'], ['dragon_head', 'Голова дракона']]) {
+  block(k, n, { top: `${k}_top`, side: `${k}_side`, front: `${k}_front`, bottom: `${k}_top` }, HEAD);
+}
+block('infested_stone', 'Камень с чешуйницей', 'stone', { hard: 0.75, tool: 'pick', infested: true, drop: null, cat: 'build' });
+block('infested_stone_bricks', 'Кирпичи с чешуйницей', 'stone_bricks', { hard: 0.75, tool: 'pick', infested: true, drop: null, cat: 'build' });
+
 // ================== ПРЕДМЕТЫ ==================
 item('stick', 'Палка');
 item('coal', 'Уголь', { fuel: 8 });
@@ -373,13 +416,56 @@ item('flint_and_steel', 'Огниво', { stack: 1, dur: 64, use: 'ignite', cat:
 item('red_dust', 'Красная пыль');
 item('slimeball', 'Слизь');
 item('honeycomb', 'Соты');
-// яйца призыва: правой кнопкой по земле — появится существо; по клетке призыва — она станет призывать его
-export const EGGS = [
-  ['fluff', 'Пушок', '#f2f2f2', '#f4a9c0'], ['cow', 'Бурёнка', '#5a3a22', '#e8e2d8'], ['chicken', 'Курица', '#f4f4f4', '#e04a3a'],
-  ['villager', 'Житель', '#7a5a3a', '#c9a27a'], ['shadow', 'Тенёк', '#2a2440', '#8a6cff'], ['firefly', 'Огнёвка', '#e86a1a', '#ffe14a'],
-  ['guardian', 'Страж глубин', '#0f2a33', '#39d0d8'],
-];
-for (const [k, n] of EGGS) item(`egg_${k}`, `Яйцо призыва: ${n}`, { use: 'egg', mob: k, cat: 'items' });
+// яйца призыва (для всех существ из mobdata.js): по земле — появится существо, по клетке призыва — она станет звать его
+export const EGGS = Object.entries(MOBS).map(([k, m]) => [k, m.name, m.egg[0], m.egg[1]]);
+for (const [k, n, a, b] of EGGS) item(`egg_${k}`, `Яйцо призыва: ${n}`, { use: 'egg', mob: k, cat: 'eggs', texKey: 'egg_base', layers: [['items/egg_base', a], ['items/egg_spots', b]] });
+
+// --- 0.4: добыча с существ, Эндермир, зелья ---
+item('bone', 'Кость');
+item('bone_meal', 'Костная мука', { use: 'grow' });
+item('string', 'Нить');
+item('gunpowder', 'Порох');
+item('spider_eye', 'Паучий глаз', { cat: 'food', food: 2, eatFx: [['poison', 1, 5]] });
+item('fermented_spider_eye', 'Испорченный паучий глаз', { cat: 'potion' });
+item('sugar', 'Сахар');
+item('feather', 'Перо');
+item('ink_sac', 'Чернильный мешок');
+item('rotten_flesh', 'Гнилая плоть', { cat: 'food', food: 4, eatFx: [['hunger', 1, 30]] });
+item('carrot', 'Морковь', { cat: 'food', food: 3 });
+item('golden_carrot', 'Золотая морковь', { cat: 'food', food: 6 });
+item('glistering_melon', 'Сверкающий ломтик арбуза', { cat: 'potion' });
+item('raw_fish', 'Сырая рыба', { cat: 'food', food: 2 });
+item('cooked_fish', 'Жареная рыба', { cat: 'food', food: 5 });
+item('pufferfish', 'Иглобрюх', { cat: 'food', food: 1, eatFx: [['poison', 2, 15], ['hunger', 2, 15]] });
+item('ender_pearl', 'Эндер-жемчуг', { stack: 16, use: 'throw', shot: 'pearl' });
+item('ender_eye', 'Око Края', { use: 'eye' });
+item('blaze_rod', 'Огненный стержень');
+item('blaze_powder', 'Огненный порошок', { cat: 'potion' });
+item('ghast_tear', 'Слеза Плаксы', { cat: 'potion' });
+item('magma_cream', 'Магмовый крем', { cat: 'potion' });
+item('rabbit_foot', 'Кроличья лапка', { cat: 'potion' });
+item('phantom_membrane', 'Перепонка Полуночника', { cat: 'potion' });
+item('turtle_scute', 'Щиток черепахи', { cat: 'potion' });
+item('armadillo_scute', 'Щиток броненосца');
+item('glowstone_dust', 'Светящаяся пыль', { cat: 'potion' });
+item('hell_wart', 'Пекельный нарост', { cat: 'potion', use: 'wart' });
+item('glass_bottle', 'Пустая бутылка', { cat: 'potion', use: 'fill' });
+item('dragon_breath', 'Дыхание дракона', { cat: 'potion' });
+item('nether_star', 'Звезда Пекла');
+item('breeze_rod', 'Стержень вихря');
+item('wind_charge', 'Ветряной заряд', { use: 'throw', shot: 'wind' });
+item('snowball', 'Снежок', { stack: 16, use: 'throw', shot: 'snowball' });
+item('totem', 'Тотем бессмертия', { stack: 1 });
+item('shulker_shell', 'Панцирь ракушника');
+item('chorus_fruit', 'Плод хоруса', { cat: 'food', food: 4, eatTp: true });
+item('arrow', 'Стрела');
+// зелья: обычные (пить), взрывные (бросать) и оседающие (оставляют облако)
+for (const [b, n] of BASES) item(`potion_${b}`, n, { cat: 'potion', stack: 1, drink: true, fx: [], color: WATER, texKey: 'potion_bottle', layers: [['items/potion_liquid', WATER], ['items/potion_bottle']] });
+for (const v of potionVariants()) {
+  item(`potion_${v.id}`, `Зелье ${v.name}${v.tag}`, { cat: 'potion', stack: 1, drink: true, fx: v.fx, color: v.color, texKey: 'potion_bottle', layers: [['items/potion_liquid', v.color], ['items/potion_bottle']] });
+  item(`splash_${v.id}`, `Взрывное зелье ${v.name}${v.tag}`, { cat: 'potion', stack: 1, use: 'throw', shot: 'thrown_potion', potion: true, fx: v.fx, color: v.color, texKey: 'splash_bottle', layers: [['items/splash_liquid', v.color], ['items/splash_bottle']] });
+  item(`linger_${v.id}`, `Оседающее зелье ${v.name}${v.tag}`, { cat: 'potion', stack: 1, use: 'throw', shot: 'thrown_potion', potion: true, linger: true, fx: v.fx, color: v.color, texKey: 'linger_bottle', layers: [['items/linger_liquid', v.color], ['items/linger_bottle']] });
+}
 
 // еда: food — сколько сытости, heal — сколько лечит
 item('apple', 'Яблоко', { cat: 'food', food: 4 });
@@ -433,6 +519,6 @@ export const isTag = (it, tag) => it && it.tags && it.tags.includes(tag);
 export function allTextureNames() {
   const s = new Set();
   for (const b of BLOCKS) if (b && b.id) for (const k of ['top', 'side', 'bottom', 'front']) s.add(b.tex[k]);
-  for (const it of Object.values(ITEMS)) if (it.icon.tex) s.add(it.icon.tex);
+  for (const it of Object.values(ITEMS)) { if (it.icon.tex) s.add(it.icon.tex); for (const [t] of it.layers || []) s.add(t); }
   return [...s];
 }

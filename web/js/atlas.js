@@ -1,9 +1,9 @@
 // Собирает все картинки блоков и предметов в один большой лист (атлас) для видеокарты
 // и рисует значки для инвентаря.
 import * as THREE from 'three';
-import { BLOCKS, ITEMS, allTextureNames, COLORS } from './blocks.js?v=0.3.0';
-import { VERSION } from './version.js?v=0.3.0';
-import { boxesOf } from './shapes.js?v=0.3.0';
+import { BLOCKS, ITEMS, allTextureNames, COLORS } from './blocks.js?v=0.4.0';
+import { VERSION } from './version.js?v=0.4.0';
+import { boxesOf } from './shapes.js?v=0.4.0';
 
 const COLS = 32;
 
@@ -97,6 +97,9 @@ class Atlas {
       const b = BLOCKS[it.icon.cube];
       const boxes = b.shape === 'slab' ? [[0, 0, 0, 1, 0.5, 1]] : b.shape === 'stairs' ? [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0, 1, 1, 0.5]] : b.shape === 'carpet' ? [[0, 0, 0, 1, 0.12, 1]] : boxesOf(b, b.fence ? 10 : 0);
       this.drawIso(g, b, boxes, S);
+    } else if (it.layers) {
+      // зелья и яйца: картинка из слоёв, каждый слой своего цвета
+      for (const [tex, col] of it.layers) { const src = this.tex(tex); g.drawImage(col ? tint(src, col) : src, 4, 4, S - 8, S - 8); }
     } else {
       let src = this.tex(it.icon.tex);
       if (it.dyeable) {

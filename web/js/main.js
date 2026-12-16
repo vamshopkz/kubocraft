@@ -1,26 +1,28 @@
 // Кубокрафт — запуск игры и главный цикл.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.3.0';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.3.0';
-import { loadAtlas } from './atlas.js?v=0.3.0';
-import { makeMaterials } from './mesher.js?v=0.3.0';
-import { Gen, H, SEA } from './worldgen.js?v=0.3.0';
-import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.3.0';
-import { Player } from './player.js?v=0.3.0';
-import { Input, isTouch } from './input.js?v=0.3.0';
-import { UI } from './ui.js?v=0.3.0';
-import { Sky } from './sky.js?v=0.3.0';
-import { SFX } from './sfx.js?v=0.3.0';
-import { Items } from './items.js?v=0.3.0';
-import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.3.0';
-import { Net } from './net.js?v=0.3.0';
-import * as store from './storage.js?v=0.3.0';
-import { hashStr } from './noise.js?v=0.3.0';
-import { VERSION } from './version.js?v=0.3.0';
-import { structName } from './structures.js?v=0.3.0';
-import { Stands } from './stands.js?v=0.3.0';
-import { Social } from './social.js?v=0.3.0';
-import { Falling, Tnt, Spawners, soak } from './mech.js?v=0.3.0';
+import { G, DAY_LEN } from './g.js?v=0.4.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.0';
+import { loadAtlas } from './atlas.js?v=0.4.0';
+import { makeMaterials } from './mesher.js?v=0.4.0';
+import { Gen, H, SEA } from './worldgen.js?v=0.4.0';
+import { World, rleEncode, rleDecode, key as ckey } from './world.js?v=0.4.0';
+import { Player } from './player.js?v=0.4.0';
+import { Input, isTouch } from './input.js?v=0.4.0';
+import { UI } from './ui.js?v=0.4.0';
+import { Sky } from './sky.js?v=0.4.0';
+import { SFX } from './sfx.js?v=0.4.0';
+import { Items } from './items.js?v=0.4.0';
+import { Mobs, makeAvatar, dressAvatar, animateAvatar } from './mobs.js?v=0.4.0';
+import { Net } from './net.js?v=0.4.0';
+import * as store from './storage.js?v=0.4.0';
+import { hashStr } from './noise.js?v=0.4.0';
+import { VERSION } from './version.js?v=0.4.0';
+import { structName } from './structures.js?v=0.4.0';
+import { Stands } from './stands.js?v=0.4.0';
+import { Social } from './social.js?v=0.4.0';
+import { Falling, Tnt, Spawners, soak } from './mech.js?v=0.4.0';
+import { Shots } from './shots.js?v=0.4.0';
+import { Ender } from './ender.js?v=0.4.0';
 
 THREE.ColorManagement.enabled = false;
 const params = new URLSearchParams(location.search);
@@ -152,6 +154,8 @@ async function boot() {
   G.falling = new Falling(scene);
   G.tnt = new Tnt(scene);
   G.spawners = new Spawners();
+  G.shots = new Shots(scene);
+  G.ender = new Ender();
   G.soak = soak;
   G.input = new Input(canvas);
   G.net = new Net();
@@ -181,7 +185,8 @@ function computeColors() {
   }
 }
 
-function makeGen(meta, dim) { return new Gen(meta.seedNum, dim === 'hell' ? 'hell' : meta.type); }
+function makeGen(meta, dim) { return new Gen(meta.seedNum, dim === 'hell' || dim === 'end' ? dim : meta.type); }
+const DIM_LOADING = { hell: 'Спускаюсь в Пекло…', end: 'Лечу в Эндермир…' };
 
 let pano = null;
 function startPanorama() {
@@ -243,10 +248,10 @@ async function enterDim(dim) {
   // правки друга в этом измерении, пока нас тут не было
   for (const [x, y, z, v] of (meta.pending && meta.pending[dim]) || []) w.saved.set && applyFar(w, x, y, z, v);
   if (meta.pending) meta.pending[dim] = [];
-  G.mobs.clear(); G.items.clear();
+  G.mobs.clear(); G.items.clear(); G.shots.clear();
   G.loadingWorld = true;
   G.playing = false;
-  G.ui.loading(dim === 'hell' ? 'Спускаюсь в Пекло…' : 'Строю мир…', 0);
+  G.ui.loading(DIM_LOADING[dim] || 'Строю мир…', 0);
 }
 
 // поставить блок в чанк, который сейчас не загружен
@@ -301,7 +306,7 @@ G.exitWorld = async () => {
   for (const w of Object.values(G.dims)) w.dispose();
   G.dims = {}; G.world = null; G.meta = null; G.playing = false; G.guestChunks = null; G.demo = false;
   document.body.classList.remove('playing');
-  G.mobs.clear(); G.items.clear(); G.stands.clear(); G.falling.clear(); G.tnt.clear();
+  G.mobs.clear(); G.items.clear(); G.stands.clear(); G.falling.clear(); G.tnt.clear(); G.shots.clear(); G.ui.bossBar(null);
   G.input.enabled = false; G.input.unlock();
   if (myAvatar) myAvatar.visible = false;
   G.ui.loading(null);
@@ -338,6 +343,7 @@ G.buildPortal = (h) => {
 };
 G.travelPortal = async () => {
   const p = G.player;
+  if (G.dim === 'end') return;
   const to = G.dim === 'hell' ? 'overworld' : 'hell';
   G.sfx.play('portal');
   const x = Math.floor(p.pos.x), z = Math.floor(p.pos.z);
@@ -374,7 +380,7 @@ G.command = (line) => {
   const say = (t) => G.ui.addChat(null, t, true);
   const c = (cmd || '').toLowerCase();
   if (['помощь', 'help', '?'].includes(c)) {
-    say('Команды: /время день|ночь, /режим творчество|выживание, /тп x y z, /дом, /семя, /дай <предмет> [сколько], /найти деревня|шахта|ледниковая шахта|шахта стража|город');
+    say('Команды: /время день|ночь, /режим творчество|выживание, /тп x y z, /дом, /семя, /дай <предмет> [сколько], /найти деревня|шахта|ледниковая шахта|шахта стража|город|крепость');
   } else if (['время', 'time'].includes(c)) {
     const m = { день: 0.03, утро: 0.03, полдень: 0.25, вечер: 0.48, ночь: 0.55, полночь: 0.75 };
     const v = m[a[0]] ?? (+a[0] / 24);
@@ -400,10 +406,11 @@ G.command = (line) => {
     if (G.dim !== 'overworld') G.changeDim('overworld', s); else p.pos.set(s.x, s.y, s.z);
   } else if (['найти', 'find', 'locate', 'где'].includes(c)) {
     const q = a.join(' ').toLowerCase();
-    if (!q) return say('Напиши: /найти деревня, /найти шахта, /найти ледниковая шахта, /найти шахта стража, /найти город, /найти рабочая шахта');
+    if (!q) return say('Напиши: /найти деревня, /найти шахта, /найти ледниковая шахта, /найти шахта стража, /найти город, /найти рабочая шахта, /найти крепость');
     if (G.dim !== 'overworld') return say('Постройки ищутся в обычном мире');
     let test = null;
     if (/город/.test(q)) test = (s) => s.kind === 'city';
+    else if (/крепост|портал|энд/.test(q)) test = (s) => s.kind === 'stronghold';
     else if (/деревн/.test(q)) test = (s) => s.kind === 'village';
     else if (/шахт|рудник/.test(q)) {
       const ice = /ледн|лед|лёд/.test(q), deep = /страж|вард/.test(q);
@@ -469,7 +476,7 @@ G.onNet = (m, key) => {
     case 'time': G.time = m.time; break;
     case 'chest': { const w = G.dims[m.d]; if (w) w.chests.set(m.k, m.data); if (G.meta) { G.meta.chests[m.d] = G.meta.chests[m.d] || {}; G.meta.chests[m.d][m.k] = m.data; } break; }
     // гость получает мир хозяина
-    case 'world': guestBuf = { info: m, chunks: { overworld: new Map(), hell: new Map() }, chests: m.chests || {} }; G.ui.loading('Получаю мир друга…', 0.1); break;
+    case 'world': guestBuf = { info: m, chunks: { overworld: new Map(), hell: new Map(), end: new Map() }, chests: m.chests || {} }; G.ui.loading('Получаю мир друга…', 0.1); break;
     case 'ch': if (guestBuf) guestBuf.chunks[m.d].set(m.k, Uint16Array.from(atob(m.data).match(/[\s\S]{2}/g) || [], (s) => s.charCodeAt(0) | (s.charCodeAt(1) << 8))); break;
     case 'ready': if (guestBuf) startGuest(guestBuf); guestBuf = null; break;
     default: break;
@@ -489,8 +496,8 @@ G.sendWorldTo = async (peer) => {
   await G.save();
   const chests = {};
   for (const [d, w] of Object.entries(G.dims)) chests[d] = Object.fromEntries(w.chests);
-  send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode === 'spectator' ? 'survival' : meta.mode, diff: meta.diff, hardcore: meta.hardcore, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
-  for (const dim of ['overworld', 'hell']) {
+  send({ t: 'world', seedNum: meta.seedNum, seed: meta.seed, type: meta.type, mode: meta.mode === 'spectator' ? 'survival' : meta.mode, diff: meta.diff, hardcore: meta.hardcore, dragonDead: !!meta.dragonDead, time: G.time, spawn: { x: G.player.pos.x + 1, y: G.player.pos.y + 0.5, z: G.player.pos.z }, dim: G.dim, chests });
+  for (const dim of ['overworld', 'hell', 'end']) {
     const map = G.dims[dim] ? G.dims[dim].modifiedChunks() : (G.demo ? new Map() : await store.loadChunks(meta.id, dim));
     for (const [k, v] of map) send({ t: 'ch', d: dim, k, data: b64(v) });
   }
@@ -502,7 +509,7 @@ async function startGuest(buf) {
   if (G.playing) { for (const w of Object.values(G.dims)) w.dispose(); G.dims = {}; G.playing = false; }
   stopPanorama();
   G.guestChunks = buf.chunks;
-  G.meta = { id: 'guest', name: 'Мир друга', seed: m.seed, seedNum: m.seedNum, type: m.type, mode: m.mode, diff: m.diff, hardcore: m.hardcore, spawn: m.spawn, chests: buf.chests, pending: {}, time: m.time };
+  G.meta = { id: 'guest', name: 'Мир друга', seed: m.seed, seedNum: m.seedNum, type: m.type, mode: m.mode, diff: m.diff, hardcore: m.hardcore, dragonDead: m.dragonDead, spawn: m.spawn, chests: buf.chests, pending: {}, time: m.time };
   G.time = m.time;
   G.player = new Player();
   G.player.mode = m.mode;
@@ -547,7 +554,7 @@ function loop(now) {
     let ready = 0, total = 0;
     const pcx = Math.floor(p.pos.x / 16), pcz = Math.floor(p.pos.z / 16);
     for (let dz = -need; dz <= need; dz++) for (let dx = -need; dx <= need; dx++) { total++; const c = G.world.chunk(pcx + dx, pcz + dz); if (c && !c.dirty) ready++; }
-    G.ui.loading(G.dim === 'hell' ? 'Спускаюсь в Пекло…' : 'Строю мир…', ready / total);
+    G.ui.loading(DIM_LOADING[G.dim] || 'Строю мир…', ready / total);
     if (ready === total || pending === 0) { if (G.afterLoad) { G.afterLoad(); G.afterLoad = null; } finishLoading(); }
     camera.position.set(p.pos.x, p.pos.y + 1.6, p.pos.z);
     G.sky.update(dt, camera);
@@ -564,7 +571,7 @@ function loop(now) {
     G.time += dt;
     G.mobs.update(dt);
     G.items.update(dt);
-    G.falling.update(dt); G.tnt.update(dt); G.spawners.update(dt);
+    G.falling.update(dt); G.tnt.update(dt); G.spawners.update(dt); G.shots.update(dt); G.ender.update(dt);
     G.world.tick(dt, p.pos.x, p.pos.z);
   }
   G.world.update(p.pos.x, p.pos.z, dist, 7);
@@ -610,7 +617,7 @@ function loop(now) {
   const day = G.mats.shared.uDay.value;
   amb.intensity = 0.25 + day * 0.55; sunL.intensity = 0.15 + day * 0.5;
   G.sky.update(dt, camera);
-  G.ui.updateMap();
+  G.ui.updateMap(); G.ui.drawFx();
   G.ui.updateDebug(fps);
   saveT += dt;
   if (saveT > 60) { saveT = 0; G.save(); }

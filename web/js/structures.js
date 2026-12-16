@@ -8,8 +8,8 @@
 //   deep     — шахта Стража (глубоко, глубинный мох, может бродить Страж)
 //   ice_deep — ледниковая шахта Стража
 // В рабочих шахтах горят лампы, лежат рельсы и ходят курицы. В заброшенных — паутина и сломанные подпорки.
-import { rng, hash } from './noise.js?v=0.3.0';
-import { BY_KEY } from './blocks.js?v=0.3.0';
+import { rng, hash } from './noise.js?v=0.4.0';
+import { BY_KEY } from './blocks.js?v=0.4.0';
 
 const CS = 16, H = 128, SEA = 44;
 export const RS = 96; // размер области
@@ -22,6 +22,7 @@ export function structName(s) {
   if (!s) return '';
   if (s.kind === 'village') return 'Деревня';
   if (s.kind === 'city') return 'Тёмный город';
+  if (s.kind === 'stronghold') return 'Крепость';
   return (s.active ? 'Рабочая ' : 'Заброшенная ') + MINE_NAMES[s.type].toLowerCase();
 }
 
@@ -45,7 +46,11 @@ export function regionPlan(gen, rx, rz) {
     // под землёй
     const u = r();
     const ux = x0 + 34 + (r() * 28 | 0), uz = z0 + 34 + (r() * 28 | 0);
-    if (u < 0.1) {
+    // Крепость — одна на 4×4 области (примерно раз на 400 блоков)
+    const sx = Math.floor(rx / 4), sz = Math.floor(rz / 4), sh = hash(gen.seed, sx, sz, 9191);
+    const hold = rx === sx * 4 + (sh & 3) && rz === sz * 4 + ((sh >>> 2) & 3) ? makeStronghold(gen, x0 + 48, z0 + 48, rng(hash(gen.seed, rx, rz, 14))) : null;
+    if (hold) plan.push(hold);
+    else if (u < 0.1) {
       const city = makeCity(gen, ux, uz, rng(hash(gen.seed, rx, rz, 12)));
       if (city) plan.push(city);
     } else if (u < 0.6) plan.push(makeMine(gen, x0, z0, ux, uz, rng(hash(gen.seed, rx, rz, 13))));
@@ -170,6 +175,98 @@ function makeCity(gen, x, z, r) {
   return s;
 }
 
+// ---------- КРЕПОСТЬ (с порталом в Эндермир) ----------
+// Посередине — комната портала: 12 рамок вокруг лавы. От неё расходятся коридоры к библиотеке, кладовой, фонтану.
+function makeStronghold(gen, x, z, r) {
+  const y = 16 + (r() * 10 | 0); // уровень пола (по нему ходят)
+  if (gen.column(x, z).h < y + 18) return null;
+  const s = { kind: 'stronghold', x, z, y, parts: [] };
+  // коробки: стены по краям, внутри пусто. y0 — пол, y1 — потолок
+  s.parts.push({ t: 'portal', x0: x - 6, x1: x + 6, z0: z - 7, z1: z + 7, y0: y - 1, y1: y + 7 });
+  const ROOMS = ['library', 'store', 'fountain', 'crossing'];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let k = r() * 4 | 0;
+  for (const [dx, dz] of dirs) {
+    if (r() < 0.15) continue;
+    const L = 10 + (r() * 14 | 0);
+    const start = dx ? 6 : 7;
+    const a0 = start - 1, a1 = start + L;
+    const hall = dx
+      ? { t: 'hall', x0: dx > 0 ? x + a0 : x - a1, x1: dx > 0 ? x + a1 : x - a0, z0: z - 2, z1: z + 2, y0: y - 1, y1: y + 4 }
+      : { t: 'hall', z0: dz > 0 ? z + a0 : z - a1, z1: dz > 0 ? z + a1 : z - a0, x0: x - 2, x1: x + 2, y0: y - 1, y1: y + 4 };
+    s.parts.push(hall);
+    const t = ROOMS[k++ % ROOMS.length];
+    const rad = t === 'library' ? 6 : 4;
+    const cxr = x + dx * (a1 + rad - 1), czr = z + dz * (a1 + rad - 1);
+    s.parts.push({ t, x0: cxr - rad, x1: cxr + rad, z0: czr - rad, z1: czr + rad, y0: y - 1, y1: y + (t === 'library' ? 8 : 5) });
+  }
+  s.minx = Math.min(...s.parts.map((q) => q.x0)); s.maxx = Math.max(...s.parts.map((q) => q.x1));
+  s.minz = Math.min(...s.parts.map((q) => q.z0)); s.maxz = Math.max(...s.parts.map((q) => q.z1));
+  return s;
+}
+
+function buildStronghold(gen, s, W) {
+  const seed = gen.seed;
+  const brick = (x, y, z) => { const v = rnd01(seed, x, y, z, 61); return v < 0.04 ? B.infested_stone_bricks : v < 0.2 ? B.mossy_stone_bricks : v < 0.34 ? B.cracked_stone_bricks : B.stone_bricks; };
+  const inside = (q, x, y, z) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y > q.y0 && y < q.y1;
+  // 1) стены всех частей, 2) потом пустота внутри (так коридоры прорезают проходы в комнаты)
+  for (const q of s.parts) {
+    if (!W.hits(q.x0, q.z0, q.x1, q.z1)) continue;
+    for (let z = q.z0; z <= q.z1; z++) for (let x = q.x0; x <= q.x1; x++) {
+      if (!W.in(x, z)) continue;
+      for (let y = q.y0; y <= q.y1; y++) if (!inside(q, x, y, z)) W.set(x, y, z, brick(x, y, z));
+    }
+  }
+  for (const q of s.parts) {
+    if (!W.hits(q.x0, q.z0, q.x1, q.z1)) continue;
+    for (let z = q.z0 + 1; z < q.z1; z++) for (let x = q.x0 + 1; x < q.x1; x++) {
+      if (!W.in(x, z)) continue;
+      for (let y = q.y0 + 1; y < q.y1; y++) W.set(x, y, z, 0);
+    }
+  }
+  const nearHall = (x, y, z) => s.parts.some((q) => q.t === 'hall' && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && y > q.y0 && y < q.y1);
+  const put = (x, y, z, id, st = 0) => { if (W.in(x, z)) W.set(x, y, z, id, st); };
+  for (const q of s.parts) {
+    if (!W.hits(q.x0 - 1, q.z0 - 1, q.x1 + 1, q.z1 + 1)) continue;
+    const cx = (q.x0 + q.x1) >> 1, cz = (q.z0 + q.z1) >> 1, y = s.y;
+    if (q.t === 'portal') {
+      // лава под порталом, 12 рамок вокруг (каждая с Оком — с шансом 1 из 10)
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { put(cx + dx, y - 1, cz + dz, B.lava); put(cx + dx, y - 2, cz + dz, B.stone_bricks); }
+      for (let i = -1; i <= 1; i++) {
+        for (const [fx, fz] of [[cx + i, cz - 2], [cx + i, cz + 2], [cx - 2, cz + i], [cx + 2, cz + i]]) put(fx, y, fz, rnd01(seed, fx, y, fz, 62) < 0.1 ? B.end_frame_eye : B.end_frame);
+      }
+      // клетка с чешуйницами
+      put(cx, y, cz + 5, B.spawner, 7);
+      for (const [lx, lz] of [[q.x0 + 1, q.z0 + 1], [q.x1 - 1, q.z0 + 1], [q.x0 + 1, q.z1 - 1], [q.x1 - 1, q.z1 - 1]]) put(lx, q.y1 - 1, lz, B.lamp);
+    } else if (q.t === 'hall') {
+      for (let z = q.z0 + 1; z < q.z1; z++) for (let x = q.x0 + 1; x < q.x1; x++) {
+        if (((x + z) % 7 + 7) % 7 === 0 && (x === cx || z === cz)) put(x, q.y1, z, B.lamp);
+      }
+    } else if (q.t === 'library') {
+      // книжные полки вдоль стен (кроме прохода)
+      for (let z = q.z0 + 1; z < q.z1; z++) for (let x = q.x0 + 1; x < q.x1; x++) {
+        const edge = x === q.x0 + 1 || x === q.x1 - 1 || z === q.z0 + 1 || z === q.z1 - 1;
+        if (!edge) continue;
+        for (let yy = y; yy < q.y1 - 1; yy++) if (![[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => nearHall(x + a, yy, z + b))) put(x, yy, z, B.bookshelf);
+      }
+      for (const [bx, bz] of [[cx - 2, cz], [cx + 2, cz]]) for (let yy = y; yy < y + 3; yy++) put(bx, yy, bz, B.bookshelf);
+      put(cx, y, cz - 2, B.chest); put(cx, y, cz + 2, B.chest);
+      put(cx, q.y1 - 1, cz, B.lantern);
+    } else if (q.t === 'store') {
+      put(cx - 2, y, cz - 2, B.chest); put(cx + 2, y, cz + 2, B.chest); put(cx + 2, y, cz - 2, B.barrel); put(cx - 2, y, cz + 2, B.workbench);
+      put(cx, q.y1 - 1, cz, B.lamp);
+    } else if (q.t === 'fountain') {
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) put(cx + dx, y - 1, cz + dz, B.water);
+      for (let yy = y; yy < y + 3; yy++) put(cx, yy, cz, B.stone_bricks);
+      put(cx, y + 3, cz, B.water);
+      put(cx, q.y1 - 1, cz, B.lamp);
+    } else {
+      for (let yy = y; yy < q.y1; yy++) put(cx, yy, cz, B.chiseled_stone_bricks);
+      put(cx, q.y1 - 1, cz + 1, B.lamp);
+    }
+  }
+}
+
 // ---------- рисование в чанке ----------
 function writer(data, cx, cz) {
   const ox = cx * CS, oz = cz * CS;
@@ -198,6 +295,7 @@ export function buildStructures(gen, data, cx, cz) {
     if (s.kind === 'village') buildVillage(gen, s, W);
     else if (s.kind === 'mine') { if (W.hits(s.minx, s.minz, s.maxx, s.maxz)) buildMine(gen, s, W); }
     else if (s.kind === 'city') { if (W.hits(s.x - s.rad - 2, s.z - s.rad - 2, s.x + s.rad + 2, s.z + s.rad + 2)) buildCity(gen, s, W); }
+    else if (s.kind === 'stronghold') { if (W.hits(s.minx, s.minz, s.maxx, s.maxz)) buildStronghold(gen, s, W); }
   }
 }
 
@@ -462,6 +560,8 @@ export function structureAt(gen, x, z, y) {
     } else if (y === undefined) continue;
     else if (s.kind === 'city') {
       if ((x - s.x) ** 2 + (z - s.z) ** 2 < (s.rad + 2) ** 2 && y >= s.y - 3 && y <= s.top) return s;
+    } else if (s.kind === 'stronghold') {
+      if (s.parts.some((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && y >= q.y0 && y <= q.y1)) return s;
     } else if (s.kind === 'mine') {
       if (Math.abs(y - s.y) > 5 || x < s.minx || x > s.maxx || z < s.minz || z > s.maxz) continue;
       if (s.segs.some((g) => x >= g.x0 - 2 && x <= g.x1 + 2 && z >= g.z0 - 2 && z <= g.z1 + 2)) return s;
@@ -473,6 +573,7 @@ export function structureAt(gen, x, z, y) {
 
 // случайное место внутри постройки (для появления жителей, куриц, Стража)
 export function randomSpot(s, rnd = Math.random) {
+  if (s.kind === 'stronghold') { const q = s.parts[rnd() * s.parts.length | 0]; return { x: Math.floor(q.x0 + 1 + rnd() * (q.x1 - q.x0 - 1)), z: Math.floor(q.z0 + 1 + rnd() * (q.z1 - q.z0 - 1)), y: q.y0 + 1 }; }
   if (s.kind === 'village') { const a = rnd() * Math.PI * 2, d = rnd() * 16; return { x: Math.floor(s.x + Math.cos(a) * d), z: Math.floor(s.z + Math.sin(a) * d), y: null }; }
   if (s.kind === 'city') { const a = rnd() * Math.PI * 2, d = rnd() * s.rad * 0.7; return { x: Math.floor(s.x + Math.cos(a) * d), z: Math.floor(s.z + Math.sin(a) * d), y: s.y + 1 }; }
   const g = s.segs[rnd() * s.segs.length | 0];

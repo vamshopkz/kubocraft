@@ -1,11 +1,12 @@
 // Генерация мира Кубокрафта: обычный мир (биомы, пещеры, руды, деревья) и Пекло.
-import { Simplex, rng, hash } from './noise.js?v=0.3.0';
-import { BY_KEY } from './blocks.js?v=0.3.0';
-import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.3.0';
+import { Simplex, rng, hash } from './noise.js?v=0.4.0';
+import { BY_KEY } from './blocks.js?v=0.4.0';
+import { buildStructures, structureAt, randomSpot, findNearest } from './structures.js?v=0.4.0';
 
 export const CS = 16;   // ширина чанка
 export const H = 128;   // высота мира
 export const SEA = 44;  // уровень моря
+export const END_Y = 52; // поверхность острова в Эндермире
 
 const B = new Proxy({}, { get: (_, k) => BY_KEY[k].id });
 const idx = (x, y, z) => (y * CS + z) * CS + x;
@@ -15,7 +16,7 @@ export const BIOMES = {
   ocean: 'Океан', beach: 'Пляж', plains: 'Равнина', forest: 'Лес', birch: 'Березняк', dark: 'Тёмный лес',
   taiga: 'Снежная тайга', desert: 'Пустыня', badlands: 'Красные скалы', savanna: 'Саванна', jungle: 'Джунгли',
   cherry: 'Вишнёвая роща', swamp: 'Мангровое болото', mountain: 'Горы', peak: 'Снежные пики',
-  frozen_ocean: 'Ледяное море', snowy: 'Снежная равнина',
+  frozen_ocean: 'Ледяное море', snowy: 'Снежная равнина', bamboo: 'Бамбуковые джунгли', pale: 'Седой лес', end: 'Эндермир',
 };
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -39,6 +40,8 @@ export class Gen {
     if (c) return c;
     if (this.type === 'flat') {
       c = { h: 40, biome: 'plains', temp: 0, wet: 0 };
+    } else if (this.type === 'end') {
+      c = { h: this.endIsland(x, z) ? END_Y : 0, biome: 'end', temp: 0, wet: 0 };
     } else {
       const cont = this.nC.fbm2(x * 0.0021, z * 0.0021, 3);
       const temp = this.nT.fbm2(x * 0.0012 + 31, z * 0.0012, 2) * 1.6;
@@ -63,6 +66,9 @@ export class Gen {
       else if (wet < 0.3) biome = 'dark';
       else biome = 'swamp';
       if (biome === 'swamp' && h > SEA + 2) h = SEA + 1 + ((h - SEA) >> 2);
+      // в одних джунглях растёт бамбук, в других — нет; часть тёмного леса — Седой лес
+      if (biome === 'jungle' && this.nE.noise2(x * 0.006 + 300, z * 0.006 - 41) > 0.12) biome = 'bamboo';
+      if (biome === 'dark' && this.nE.noise2(x * 0.005 - 200, z * 0.005 + 50) > 0.15) biome = 'pale';
       c = { h, biome, temp, wet };
     }
     if (this.cache.size > 40000) this.cache.clear();
@@ -84,6 +90,7 @@ export class Gen {
   generate(cx, cz) {
     const data = new Uint16Array(CS * CS * H);
     if (this.type === 'hell') this.genHell(data, cx, cz);
+    else if (this.type === 'end') this.genEnd(data, cx, cz);
     else if (this.type === 'flat') this.genFlat(data);
     else this.genNormal(data, cx, cz);
     return data;
@@ -147,6 +154,8 @@ export class Gen {
         case 'taiga': top = B.grass_snow; break;
         case 'savanna': top = (hs >>> 7) % 9 === 0 ? B.coarse_dirt : B.grass; break;
         case 'dark': top = (hs >>> 7) % 6 === 0 ? B.podzol : B.grass; break;
+        case 'bamboo': top = (hs >>> 7) % 4 === 0 ? B.podzol : B.grass; break;
+        case 'pale': top = (hs >>> 7) % 4 === 0 ? B.grass : B.pale_moss_block; break;
         case 'swamp': top = h <= SEA ? B.mud : ((hs >>> 7) % 3 ? B.grass : B.mud); fill = B.mud; break;
         case 'mountain': top = h > SEA + 38 ? B.stone : B.grass; depth = h > SEA + 38 ? 0 : 2; if (h > SEA + 40 && (hs >>> 5) % 4 === 0) top = B.calcite; break;
         case 'peak': top = B.snow; fill = B.stone; depth = 1; break;
@@ -278,7 +287,7 @@ export class Gen {
       const wall = y === y0 || y === y0 + 4 || x === x0 || x === x0 + 6 || z === z0 || z === z0 + 6;
       data[idx(x, y, z)] = wall ? (r() < 0.4 ? B.mossy_cobble : B.cobble) : 0;
     }
-    data[idx(x0 + 3, y0 + 1, z0 + 3)] = B.spawner;
+    data[idx(x0 + 3, y0 + 1, z0 + 3)] = B.spawner | ([8, 9, 10, 0][r() * 4 | 0] << 12); // гниляк, костяк, паук или тенёк
     data[idx(x0 + 1, y0 + 1, z0 + 5)] = B.chest;
     data[idx(x0 + 1, y0 + 1, z0 + 1)] = B.torch;
     data[idx(x0 + 5, y0 + 1, z0 + 5)] = B.torch;
@@ -296,7 +305,7 @@ export class Gen {
       const ncx = cx + dx, ncz = cz + dz;
       const r = rng(hash(this.seed, ncx, ncz, 7));
       const mid = this.column(ncx * CS + 8, ncz * CS + 8).biome;
-      const COUNT = { forest: 8, birch: 8, dark: 12, taiga: 6, jungle: 14, cherry: 5, swamp: 5, savanna: 2, plains: 1, mountain: 2, desert: 3, badlands: 1, snowy: 2 };
+      const COUNT = { bamboo: 3, pale: 9, forest: 8, birch: 8, dark: 12, taiga: 6, jungle: 14, cherry: 5, swamp: 5, savanna: 2, plains: 1, mountain: 2, desert: 3, badlands: 1, snowy: 2 };
       const n = COUNT[mid] || 0;
       for (let i = 0; i < n; i++) {
         const wx = ncx * CS + (r() * CS | 0), wz = ncz * CS + (r() * CS | 0);
@@ -321,6 +330,26 @@ export class Gen {
       if (data[idx(x, y, z)] !== 0) continue;
       const hs = hash(this.seed, wx, wz, 3) / 4294967296;
       const fl = this.nD.noise2(wx * 0.05, wz * 0.05);
+      // тростник у воды
+      if ((ground === B.grass || ground === B.sand || ground === B.mud) && c.h === SEA && hs > 0.86 && hs < 0.93 && c.biome !== 'frozen_ocean'
+        && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => this.column(wx + dx, wz + dz).h < SEA)) {
+        const n = 1 + ((hs * 7919 | 0) % 3);
+        for (let k = 0; k < n && y + k < H; k++) data[idx(x, y + k, z)] = B.sugar_cane;
+        continue;
+      }
+      // бамбук — рощами
+      if (c.biome === 'bamboo' && (ground === B.grass || ground === B.podzol) && hs < 0.11 + Math.max(0, fl) * 0.25) {
+        const n = 5 + ((hs * 104729 | 0) % 9);
+        for (let k = 0; k < n && y + k < H - 1; k++) { if (data[idx(x, y + k, z)] !== 0) break; data[idx(x, y + k, z)] = B.bamboo; }
+        continue;
+      }
+      if (c.biome === 'pale' && (ground === B.grass || ground === B.pale_moss_block)) {
+        if (hs < 0.12) data[idx(x, y, z)] = B.pale_moss_carpet;
+        else if (hs < 0.135) data[idx(x, y, z)] = B.eyeblossom;
+        else if (hs < 0.16) data[idx(x, y, z)] = ground === B.grass ? B.tall_grass : B.pale_moss_carpet;
+        else if (hs > 0.997) data[idx(x, y, z)] = B.resin_clump;
+        continue;
+      }
       if (ground === B.grass) {
         const FLOWERS = c.biome === 'cherry' ? [B.tulip_pink, B.tulip_white, B.daisy] : c.biome === 'plains' ? [B.daisy, B.dandelion, B.poppy, B.cornflower, B.tulip_red, B.tulip_orange] : [B.dandelion, B.poppy, B.bluebell];
         if (hs < (c.biome === 'plains' ? 0.16 : 0.07)) data[idx(x, y, z)] = c.biome === 'jungle' || c.biome === 'taiga' ? B.fern : B.tall_grass;
@@ -348,6 +377,8 @@ export class Gen {
       case 'taiga': case 'mountain': return 'spruce';
       case 'snowy': return roll < 0.4 ? 'spike' : 'spruce';
       case 'jungle': return roll < 0.85 ? 'jungle' : 'oak';
+      case 'bamboo': return roll < 0.6 ? 'jungle' : 'oak';
+      case 'pale': return 'pale_oak';
       case 'cherry': return 'cherry';
       case 'swamp': return 'mangrove';
       case 'savanna': return 'acacia';
@@ -376,6 +407,21 @@ export class Gen {
         const rad = Math.max(0, 1.7 * (1 - i / th));
         const R = Math.ceil(rad);
         for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dz * dz <= rad * rad + 0.3) set(x + dx, y + i, z + dz, B.packed_ice, true);
+      }
+      return;
+    }
+    if (kind === 'pale_oak') {
+      // седой дуб: толстый ствол 2×2, серая крона, висячий мох; в некоторых — Сердце скрипня
+      const th = 6 + (r() * 4 | 0);
+      set(x, y - 1, z, B.dirt, true);
+      const heart = r() < 0.1;
+      for (let i = 0; i < th; i++) for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) set(x + dx, y + i, z + dz, heart && i === 3 && !dx && !dz ? B.creaking_heart : B.pale_oak_log, true);
+      ball(y + th, 3.4, B.pale_oak_leaves, 1.8);
+      for (let i = 0; i < 10; i++) {
+        const dx = Math.round((r() - 0.5) * 6), dz = Math.round((r() - 0.5) * 6);
+        if (dx * dx + dz * dz > 9 || (dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1)) continue;
+        const len = 1 + (r() * 3 | 0);
+        for (let k = 0; k < len; k++) set(x + dx, y + th - 2 - k, z + dz, B.pale_hanging_moss);
       }
       return;
     }
@@ -467,7 +513,7 @@ export class Gen {
       for (let y = 1; y < TOP - 1; y++) {
         const j = idx(x, y, z);
         if (data[j] === B.pekelnik && data[idx(x, y + 1, z)] === 0) {
-          if (region < -0.3) data[j] = (hs & 3) ? B.soul_sand : B.soul_soil;
+          if (region < -0.3) { data[j] = (hs & 3) ? B.soul_sand : B.soul_soil; if (data[j] === B.soul_sand && ((hs >>> 9) + y) % 23 === 0) data[idx(x, y + 1, z)] = B.hell_wart_plant; }
           else if (y <= LAVA_Y + 3 && (hs % 5 === 0)) data[j] = B.magma;
         }
         // светокамень свисает с потолка
@@ -501,4 +547,55 @@ export class Gen {
       data[idx(8, y + 1, z)] = B.chest;
     }
   }
+  // ---------- ЭНДЕРМИР ----------
+  // Большой остров из звёздного камня посреди пустоты, вокруг центра — обсидиановые столбы с кристаллами.
+  // Далеко от центра — маленькие острова с хорусом.
+  endPillars() {
+    if (this._pillars) return this._pillars;
+    const r = rng(hash(this.seed, 7, 7, 777));
+    const out = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + r() * 0.15;
+      out.push({ x: Math.round(Math.cos(a) * 34), z: Math.round(Math.sin(a) * 34), r: 2 + (r() * 3 | 0), top: END_Y + 14 + (r() * 26 | 0) });
+    }
+    return (this._pillars = out);
+  }
+  endIsland(x, z) {
+    // толщина главного острова в этом месте (0 — пусто)
+    const d = Math.hypot(x, z) / (78 + this.nH.noise2(x * 0.03, z * 0.03) * 10);
+    if (d < 1) return Math.max(2, Math.floor((1 - d * d) * 26));
+    // дальние острова
+    if (Math.hypot(x, z) > 220) {
+      const n = this.nC.fbm2(x * 0.012, z * 0.012, 3);
+      if (n > 0.25) return Math.floor((n - 0.25) * 40);
+    }
+    return 0;
+  }
+  genEnd(data, cx, cz) {
+    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      const wx = cx * CS + x, wz = cz * CS + z;
+      const t = this.endIsland(wx, wz);
+      if (!t) continue;
+      const top = END_Y + Math.round(this.nV.noise2(wx * 0.05, wz * 0.05) * 2);
+      for (let y = top - t; y <= top; y++) if (y > 0) data[idx(x, y, z)] = B.star_stone;
+      // хорус на дальних островах
+      const hs = hash(this.seed, wx, wz, 88);
+      if (Math.hypot(wx, wz) > 220 && hs % 97 === 0) {
+        const n = 3 + (hs >>> 8) % 6;
+        for (let k = 1; k <= n && top + k < H - 1; k++) data[idx(x, top + k, z)] = B.chorus_plant;
+        if (top + n + 1 < H) data[idx(x, top + n + 1, z)] = B.chorus_flower;
+      }
+    }
+    // столбы с кристаллами
+    for (const p of this.endPillars()) {
+      for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+        const wx = cx * CS + x, wz = cz * CS + z;
+        const d = Math.hypot(wx - p.x, wz - p.z);
+        if (d > p.r + 0.3) continue;
+        for (let y = END_Y - 6; y <= p.top; y++) data[idx(x, y, z)] = B.obsidian;
+        if (wx === p.x && wz === p.z) { data[idx(x, p.top + 1, z)] = B.bedrock; data[idx(x, p.top + 2, z)] = B.end_crystal; }
+      }
+    }
+  }
+
 }

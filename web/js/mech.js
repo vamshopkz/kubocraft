@@ -1,8 +1,9 @@
 // Механики блоков: динамит, клетки призыва, падающие блоки (песок, гравий, сухой бетон, наковальня), губка.
 import * as THREE from 'three';
-import { G } from './g.js?v=0.3.0';
-import { BLOCKS, BY_KEY } from './blocks.js?v=0.3.0';
-import { boxesOf } from './shapes.js?v=0.3.0';
+import { G } from './g.js?v=0.4.0';
+import { BLOCKS, BY_KEY } from './blocks.js?v=0.4.0';
+import { boxesOf } from './shapes.js?v=0.4.0';
+import { MOBS } from './mobdata.js?v=0.4.0';
 
 const texCache = new Map();
 function tex(name) {
@@ -129,18 +130,21 @@ export class Tnt {
       }
     }
   }
-  explode(cx, cy, cz, r) {
+  // opt: dmg — множитель урона, noBlocks — не ломать блоки (ветряной заряд)
+  explode(cx, cy, cz, r, opt = {}) {
     const w = G.world;
-    G.sfx.play('explode');
+    G.sfx.play(opt.noBlocks ? 'wind' : 'explode');
+    const dm = opt.dmg === undefined ? 1 : opt.dmg;
     const R = Math.ceil(r);
     const x0 = Math.floor(cx), y0 = Math.floor(cy), z0 = Math.floor(cz);
-    for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+    if (!opt.noBlocks) for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
       const d = Math.hypot(dx, dy, dz);
       if (d > r - Math.random() * 0.9) continue;
       const x = x0 + dx, y = y0 + dy, z = z0 + dz;
       const b = BLOCKS[w.get(x, y, z)];
       if (!b || b.id === 0 || b.liquid || b.hard === Infinity || b.hard >= 50) continue;
       if (b.tnt) { w.set(x, y, z, 0); this.prime(x, y, z, 0.5 + Math.random()); continue; }
+      if (b.crystal) { w.set(x, y, z, 0); if (G.ender) G.ender.crystalBroken({ x, y, z }); setTimeout(() => this.explode(x + 0.5, y + 0.5, z + 0.5, 3, { dmg: 0.6 }), 150); continue; }
       if (b.chest) for (const s of w.chest(x, y, z)) if (s) G.items.drop(x + 0.5, y + 0.5, z + 0.5, s);
       w.set(x, y, z, 0);
       if (Math.random() < 0.25 && b.drop && b.drop !== 'tnt') G.items.drop(x + 0.5, y + 0.5, z + 0.5, { k: b.drop, n: 1 });
@@ -152,7 +156,7 @@ export class Tnt {
       const d = Math.hypot(dx, dy, dz);
       if (d > r * 2) return;
       const k = 1 - d / (r * 2);
-      fn(Math.round(k * 16), new THREE.Vector3(dx, dy + 1, dz).normalize().multiplyScalar(k * 14));
+      fn(Math.round(k * 16 * dm), new THREE.Vector3(dx, dy + 1, dz).normalize().multiplyScalar(k * 14));
     };
     const p = G.player;
     if (!p.spectator) hurt(p.pos, p.h, (dmg, kick) => { if (dmg > 0) p.damage(p.creative ? 0 : dmg, 'explode'); p.vel.add(kick); });
@@ -162,12 +166,23 @@ export class Tnt {
 }
 
 // ---------- клетки призыва ----------
-const SP_KINDS = ['shadow', 'fluff', 'cow', 'chicken', 'villager', 'firefly', 'guardian'];
-const SP_NAMES = { shadow: 'Тенёк', fluff: 'Пушок', cow: 'Бурёнка', chicken: 'Курица', villager: 'Житель', firefly: 'Огнёвка', guardian: 'Страж глубин' };
+// старые клетки хранят существо в состоянии блока (0..6), новые — в записи «sp:x,y,z» рядом с сундуками
+const SP_KINDS = ['shadow', 'fluff', 'cow', 'chicken', 'villager', 'firefly', 'guardian', 'silverfish', 'zombie', 'skeleton', 'spider', 'cave_spider'];
 export class Spawners {
   constructor() { this.timers = new Map(); this.scanT = 0; this.found = []; }
   kindIndex(k) { return Math.max(0, SP_KINDS.indexOf(k)); }
-  kindName(k) { return SP_NAMES[k] || k; }
+  kindName(k) { return (MOBS[k] && MOBS[k].name) || k; }
+  // поменять, кого зовёт клетка
+  setKind(x, y, z, kind) {
+    const w = G.world, k = `sp:${x},${y},${z}`;
+    w.chests.set(k, [{ k: 'egg_' + kind, n: 1 }]);
+    if (G.net && G.net.connected) G.net.send({ t: 'chest', d: G.dim, k, data: w.chests.get(k) });
+  }
+  kindAt(x, y, z, v) {
+    const s = G.world.chests.get(`sp:${x},${y},${z}`);
+    if (s && s[0] && MOBS[s[0].k.slice(4)]) return s[0].k.slice(4);
+    return SP_KINDS[(v >> 12) % SP_KINDS.length];
+  }
   update(dt) {
     const p = G.player, w = G.world;
     if (!p || !w || G.net.role === 'guest') return;
@@ -191,7 +206,7 @@ export class Spawners {
       t -= dt;
       if (t <= 0) {
         t = 10 + Math.random() * 20;
-        const kind = SP_KINDS[(v >> 12) % SP_KINDS.length];
+        const kind = this.kindAt(x, y, z, v);
         const near = G.mobs.list.filter((m) => m.kind === kind && Math.abs(m.pos.x - x) < 9 && Math.abs(m.pos.z - z) < 9 && Math.abs(m.pos.y - y) < 5).length;
         const n = near >= 4 ? 0 : 1 + (Math.random() * 3 | 0);
         for (let i = 0; i < n; i++) {
@@ -199,6 +214,7 @@ export class Spawners {
           for (let sy = y - 1; sy <= y + 1; sy++) {
             const bb = BLOCKS[w.get(sx, sy - 1, sz)];
             if (bb && bb.solid && !BLOCKS[w.get(sx, sy, sz)].solid && !BLOCKS[w.get(sx, sy + 1, sz)].solid) {
+              if (!MOBS[kind] || MOBS[kind].boss) break;
               G.mobs.spawn(kind, sx + 0.5, sy, sz + 0.5);
               G.ui.particles(sx + 0.5, sy + 0.5, sz + 0.5, BY_KEY.spawner);
               break;

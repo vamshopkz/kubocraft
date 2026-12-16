@@ -2318,6 +2318,612 @@ IT['oak_door'] = _door_item('oak_door_top', 'oak_door_bottom')
 IT['iron_door'] = _door_item('iron_door_top', 'iron_door_bottom')
 
 
+# ================== 0.4: бамбук, Седой лес, Эндермир, зелья, добыча существ ==================
+def blank():
+    return new()
+
+
+def stalk(name, col, node, x0=6, x1=10, every=5, top=False):
+    r = R(name)
+    im = new()
+    for y in range(S):
+        for x in range(x0, x1):
+            f = 1.12 if x == x0 + 1 else (.82 if x == x1 - 1 else 1)
+            c = shade(col, f + r.uniform(-.03, .03))
+            if y % every == 0:
+                c = hexc(node)
+            im.putpixel((x, y), c)
+    return im
+
+
+@reg('bamboo_stalk')
+def _():
+    return stalk('bamboo', '#6fae2a', '#4a7a18')
+
+
+@reg('bamboo_top')
+def _():
+    im = new()
+    for y in range(6, 10):
+        for x in range(6, 10):
+            im.putpixel((x, y), hexc('#9bd45a' if 6 < x < 9 and 6 < y < 9 else '#5c9622'))
+    return im
+
+
+@reg('chorus_plant')
+def _():
+    im = stalk('chorus', '#8a5a8f', '#5f3a64', every=4)
+    for y in range(6, 10):
+        for x in range(6, 10):
+            if (x + y) % 3 == 0:
+                put(im, x, y, '#b98abf')
+    return im
+
+
+@reg('chorus_flower')
+def _():
+    r = R('chorus_flower')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = abs(x - 7.5) + abs(y - 7.5)
+            c = '#c79ccc' if d < 5 else '#a274a8' if d < 9 else '#7f4f86'
+            im.putpixel((x, y), shade(c, 1 + r.uniform(-.06, .06)))
+    frame(im, '#d8b6dc', '#5f3a64')
+    return im
+
+
+@reg('sugar_cane')
+def _():
+    im = new()
+    for sx, h0 in ((3, 1), (7, 0), (11, 2)):
+        for y in range(h0, S):
+            for x in (sx, sx + 1):
+                c = '#9ad15e' if x == sx else '#6ea83a'
+                if (y + sx) % 5 == 0:
+                    c = '#c8e690'
+                put(im, x, y, c)
+        put(im, sx + 2, h0 + 3, '#7fbf46'); put(im, sx + 3, h0 + 2, '#7fbf46')
+    return im
+
+
+@reg('hell_wart_plant')
+def _():
+    r = R('wart')
+    im = new()
+    for sx in (3, 8, 12):
+        for y in range(9, S):
+            put(im, sx, y, '#6a1e1a')
+        for _ in range(7):
+            x, y = sx + r.randint(-2, 2), r.randint(3, 10)
+            put(im, x, y, r.choice(['#b8282a', '#8c1a1c', '#d8443e']))
+            put(im, x + 1, y, '#8c1a1c')
+    return im
+
+
+PALE = ('#4f4945', '#3a3532', '#e8e1da', '#cfc6be', '#e3dcd5', '#e6dfd8', '#b5aba3', ['#8c9488', '#a3aa9e', '#7a8277', '#b5bbb0'])
+reg('pale_oak_log_side')(lambda: log_side('pale_oak_log_side', PALE[0], PALE[1]))
+reg('pale_oak_log_top')(lambda: log_top(PALE[2], PALE[3], PALE[0]))
+reg('stripped_pale_oak_log_side')(lambda: stripped_side('spale', PALE[4]))
+reg('stripped_pale_oak_log_top')(lambda: log_top(PALE[2], PALE[3], shade(PALE[4], .9)))
+reg('pale_oak_planks')(lambda: planks('pale_oak_planks', PALE[5], PALE[6]))
+reg('pale_oak_leaves')(lambda: leaves('pale_oak_leaves', PALE[7], .14))
+reg('pale_moss')(lambda: toned('pale_moss', '#a5ab9c', .09, 6, 6))
+reg('resin_block')(lambda: toned('resin_block', '#e0751e', .08, 4, 4))
+reg('resin_bricks')(lambda: small_bricks('resin_bricks', '#d8691c', '#8a3a0c'))
+reg('chiseled_resin_bricks')(lambda: chiseled('chiseled_resin_bricks', '#d8691c'))
+
+
+@reg('pale_hanging_moss')
+def _():
+    r = R('hmoss')
+    im = new()
+    for sx in (2, 5, 8, 11, 13):
+        ln = r.randint(8, 15)
+        for y in range(0, ln):
+            put(im, sx + (1 if y % 6 == 3 else 0), y, r.choice(['#a7ae9f', '#8f978a', '#c2c8ba']))
+    return im
+
+
+def blossom(open_):
+    im = new()
+    for y in range(8, S):
+        put(im, 7, y, '#7a7d74'); put(im, 8, y, '#5f625a')
+    put(im, 5, 11, '#8f948a'); put(im, 6, 11, '#8f948a'); put(im, 9, 12, '#8f948a'); put(im, 10, 12, '#8f948a')
+    if open_:
+        for y in range(2, 9):
+            for x in range(3, 13):
+                d = math.hypot(x - 7.5, y - 5)
+                if d < 4.2:
+                    im.putpixel((x, y), hexc('#f08a24' if d > 1.8 else '#ffe36a'))
+        put(im, 7, 5, '#3a1a08'); put(im, 8, 5, '#3a1a08')
+    else:
+        for y in range(3, 9):
+            for x in range(5, 11):
+                if abs(x - 7.5) < (y - 2) * .7:
+                    im.putpixel((x, y), hexc('#b9bcb4' if x < 8 else '#8f938b'))
+        put(im, 7, 6, '#ff9a3a')
+    return im
+
+
+reg('eyeblossom_closed')(lambda: blossom(False))
+reg('eyeblossom_open')(lambda: blossom(True))
+
+
+@reg('resin_clump')
+def _():
+    im = new()
+    for (cx, cy, rr) in ((5, 11, 2.6), (10, 9, 2.2), (8, 13, 2)):
+        for y in range(S):
+            for x in range(S):
+                d = math.hypot(x + .5 - cx, y + .5 - cy)
+                if d < rr:
+                    im.putpixel((x, y), shade('#e8781e', 1.2 - d / rr * .4))
+    return im
+
+
+def heart_face(base_fn, top):
+    im = base_fn()
+    if top:
+        return im
+    for y in range(3, 13):
+        w = 1 if y in (3, 12) else 2
+        for x in range(8 - w, 8 + w):
+            put(im, x, y, '#ff8c1a' if abs(x - 7.5) < 1 else '#c24a0c')
+    return im
+
+
+reg('creaking_heart_side')(lambda: heart_face(lambda: log_side('pale_oak_log_side', PALE[0], PALE[1]), False))
+reg('creaking_heart_top')(lambda: log_top('#ff9a3a', '#c24a0c', PALE[0]))
+
+
+def star_base(name):
+    return toned(name, '#dfe0a6', .06, 4, 4)
+
+
+@reg('end_frame_side')
+def _():
+    im = star_base('end_frame_side')
+    for y in range(0, 5):
+        for x in range(S):
+            put(im, x, y, shade('#3f6e5e', 1 + (.12 if (x + y) % 4 == 0 else 0)))
+    for x in range(S):
+        put(im, x, 5, '#2c4a40')
+    return im
+
+
+def end_top(eye):
+    im = star_base('end_frame_top')
+    for y in range(S):
+        for x in range(S):
+            if 2 <= x <= 13 and 2 <= y <= 13:
+                put(im, x, y, shade('#3f6e5e', 1.08 if (x + y) % 3 == 0 else .95))
+            if 5 <= x <= 10 and 5 <= y <= 10:
+                put(im, x, y, '#14251f')
+    if eye:
+        for y in range(5, 11):
+            for x in range(5, 11):
+                d = math.hypot(x - 7.5, y - 7.5)
+                if d < 3:
+                    put(im, x, y, '#3fd28a' if d > 1.1 else '#0a2a1a')
+        put(im, 6, 6, '#c8ffe0')
+    return im
+
+
+reg('end_frame_top')(lambda: end_top(False))
+reg('end_frame_top_eye')(lambda: end_top(True))
+
+
+@reg('end_portal')
+def _():
+    r = R('endp')
+    im = new((6, 10, 18, 255))
+    for _ in range(26):
+        x, y = r.randrange(S), r.randrange(S)
+        put(im, x, y, r.choice(['#2ad1b4', '#7a5cff', '#d6f2ff', '#3a8aff', '#1e5a6a']))
+    return im
+
+
+@reg('end_rod')
+def _():
+    im = new()
+    for y in range(4, S):
+        put(im, 7, y, '#ffffff'); put(im, 8, y, '#d8d4ea')
+    for x in range(6, 10):
+        for y in range(13, S):
+            put(im, x, y, '#b8a6d8')
+    return im
+
+
+@reg('dragon_egg')
+def _():
+    r = R('degg')
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            c = shade('#120c18', 1 + r.uniform(-.2, .3))
+            if r.random() < .08:
+                c = hexc(r.choice(['#5a2a7a', '#7a3aa8', '#3a1a52']))
+            im.putpixel((x, y), c)
+    return im
+
+
+@reg('end_crystal')
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            edge = x in (0, 15) or y in (0, 15) or x == y or x == 15 - y
+            im.putpixel((x, y), hexc('#ffd0f4' if edge else '#d06ad0', 255 if edge else 190))
+    for y in range(6, 10):
+        for x in range(6, 10):
+            put(im, x, y, '#fff6c8')
+    return im
+
+
+@reg('brewing_top')
+def _():
+    im = T['cobble']() if 'cobble' in T else toned('bt', '#8a8a8a')
+    for y in range(6, 10):
+        for x in range(6, 10):
+            put(im, x, y, '#c9a24a' if (x + y) % 2 else '#8a6a2a')
+    return im
+
+
+@reg('brewing_side')
+def _():
+    im = new()
+    for y in range(2, 14):
+        put(im, 7, y, '#c9a24a'); put(im, 8, y, '#8a6a2a')
+    for (bx, by) in ((3, 9), (12, 9)):
+        for y in range(by, by + 4):
+            for x in range(bx - 1, bx + 2):
+                put(im, x, y, '#cfe6ff')
+        put(im, bx, by - 1, '#8a6a2a')
+    for x in range(1, 15):
+        for y in range(14, 16):
+            put(im, x, y, '#6a6a6a')
+    return im
+
+
+def skull(name, base, dark, face, eyes, mouth=None):
+    def side():
+        r = R(name + 's')
+        im = new()
+        for y in range(S):
+            for x in range(S):
+                im.putpixel((x, y), shade(base, 1 + r.uniform(-.06, .06)))
+        return im
+
+    def front():
+        im = side()
+        # лицо — в нижней половине (голова занимает низ клетки)
+        for (x, y) in eyes:
+            put(im, x, y, face)
+            put(im, x + 1, y, face)
+            put(im, x, y + 1, face)
+            put(im, x + 1, y + 1, face)
+        for (x, y) in (mouth or []):
+            put(im, x, y, dark)
+        return im
+    reg(name + '_top')(side)
+    reg(name + '_side')(side)
+    reg(name + '_front')(front)
+
+
+skull('wither_skull', '#2e2e30', '#101010', '#0a0a0a', [(5, 10), (9, 10)], [(6, 13), (8, 13), (10, 13)])
+skull('skeleton_skull', '#cfcfc6', '#5a5a54', '#2a2a28', [(5, 10), (9, 10)], [(6, 13), (8, 13), (10, 13)])
+skull('zombie_head', '#5c9a4a', '#2e5a24', '#1a2a14', [(5, 10), (9, 10)], [(7, 13), (8, 13)])
+skull('creeper_head', '#5fb24a', '#1a3a12', '#0e1a0a', [(5, 9), (9, 9)], [(7, 11), (8, 11), (6, 12), (7, 12), (8, 12), (9, 12), (6, 13), (9, 13)])
+skull('dragon_head', '#1e1626', '#0a060e', '#c84ae0', [(5, 10), (10, 10)], [(4, 14), (5, 14), (6, 14), (9, 14), (10, 14), (11, 14)])
+
+
+# ---------- предметы 0.4 ----------
+def pile(name, cols, y0=8):
+    r = R(name)
+    im = new()
+    fill_poly(im, [(2.5, 13.5), (5, 9), (8, y0), (11, 9), (13.5, 13.5)], cols[0])
+    for _ in range(22):
+        x, y = r.randrange(3, 13), r.randrange(y0, 14)
+        if get(im, x, y)[3]:
+            put(im, x, y, r.choice(cols))
+    return outline(im)
+
+
+def stick_item(name, col, col2, w=2.2, knobs=None):
+    im = new()
+    draw_seg(im, (3.5, 12.5), (12.5, 3.5), w, col, col2)
+    for (x, y, c) in (knobs or []):
+        put(im, x, y, c)
+    return outline(im)
+
+
+def ball(name, col, light, dark=None, r0=5.2, cy=8.5):
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot(x + .5 - 8, y + .5 - cy)
+            if d < r0:
+                c = shade(col, 1.15 - d / r0 * .35)
+                if dark and x + y > 18:
+                    c = shade(dark, 1)
+                im.putpixel((x, y), c)
+    put(im, 6, int(cy) - 2, light)
+    put(im, 7, int(cy) - 2, light)
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('bamboo', f)
+def _():
+    return stick_item('bamboo', '#6fae2a', '#4a7a18', 2.6, [(10, 4, '#9bd45a'), (11, 4, '#4a7a18')])
+
+
+IT['sugar_cane'] = lambda: outline(T['sugar_cane']())
+IT['end_rod'] = lambda: stick_item('end_rod', '#ffffff', '#d8d4ea', 1.6, [(3, 12, '#b8a6d8'), (4, 12, '#b8a6d8'), (3, 11, '#b8a6d8')])
+
+
+@lambda f: IT.__setitem__('brewing_stand', f)
+def _():
+    im = T['brewing_side']()
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('egg_base', f)
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            u, v = (x + .5 - 8) / 5.2, (y + .5 - 8.8) / 6.6
+            if v < 0:
+                u *= 1.12
+            if u * u + v * v <= 1:
+                im.putpixel((x, y), shade('#ffffff', 1 - (u + v) * .12 - .05))
+    put(im, 6, 5, '#ffffff')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('egg_spots', f)
+def _():
+    r = R('eggspots')
+    base = IT['egg_base']()
+    im = new()
+    for _ in range(10):
+        x, y = r.randrange(4, 12), r.randrange(4, 14)
+        for (dx, dy) in ((0, 0), (1, 0), (0, 1)):
+            if base.getpixel(((x + dx) % S, (y + dy) % S))[3] and base.getpixel(((x + dx) % S, (y + dy) % S))[0] > 100:
+                put(im, x + dx, y + dy, '#ffffff')
+    return im
+
+
+IT['bone'] = lambda: stick_item('bone', '#f2efe2', '#d8d2c0', 2, [(2, 12, '#f2efe2'), (3, 14, '#f2efe2'), (12, 2, '#f2efe2'), (14, 3, '#f2efe2')])
+IT['bone_meal'] = lambda: pile('bone_meal', ['#f2efe2', '#d8d2c0', '#ffffff'])
+IT['sugar'] = lambda: pile('sugar', ['#ffffff', '#e8eef4', '#d8dfe6'])
+IT['gunpowder'] = lambda: pile('gunpowder', ['#5a5a5a', '#3a3a3a', '#7a7a7a'])
+IT['glowstone_dust'] = lambda: pile('glowstone_dust', ['#ffd84a', '#e8a82a', '#fff0a0'])
+IT['blaze_powder'] = lambda: pile('blaze_powder', ['#ff9a1a', '#ffd23a', '#d85a0a'])
+
+
+@lambda f: IT.__setitem__('string', f)
+def _():
+    im = new()
+    pts = [(2, 12), (5, 9), (4, 6), (8, 4), (11, 7), (13, 3)]
+    for a, b in zip(pts, pts[1:]):
+        draw_seg(im, a, b, 1.1, '#f4f4f4')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('feather', f)
+def _():
+    im = new()
+    fill_poly(im, [(3, 13), (5, 8), (9, 4), (13, 2), (12, 6), (8, 10)], '#f4f4f4')
+    draw_seg(im, (3, 13), (12, 3), 1, '#c8c8c8')
+    return outline(im)
+
+
+IT['spider_eye'] = lambda: ball('spider_eye', '#b8283a', '#ff9aa8', '#6a1020', 4.6)
+IT['fermented_spider_eye'] = lambda: ball('fermented_spider_eye', '#9a4a3a', '#e8a090', '#5a2a1a', 4.6)
+IT['ink_sac'] = lambda: ball('ink_sac', '#2a2a3a', '#6a6a8a', '#101018', 4.8, 9)
+IT['rotten_flesh'] = lambda: meat('#8a6a3a', '#6a8a3a')
+IT['ender_pearl'] = lambda: ball('ender_pearl', '#1f6a6a', '#9af0e8', '#0e3a3a', 5)
+IT['ender_eye'] = lambda: (lambda im: (put(im, 7, 8, '#0a1a10'), put(im, 8, 8, '#0a1a10'), put(im, 7, 9, '#0a1a10'), put(im, 8, 9, '#0a1a10'), im)[-1])(ball('ender_eye', '#3fb26a', '#c8ffd8', '#1e6a3a', 5))
+IT['magma_cream'] = lambda: ball('magma_cream', '#d8501a', '#ffe36a', '#7a2a0a', 4.8)
+IT['snowball'] = lambda: ball('snowball', '#f4f8ff', '#ffffff', '#c8d4e6', 4.8)
+IT['wind_charge'] = lambda: (lambda im: ([draw_seg(im, (5, 8), (11, 6), 1, '#ffffff'), draw_seg(im, (5, 11), (11, 9), 1, '#ffffff')], im)[-1])(ball('wind_charge', '#a8c0ff', '#ffffff', '#6a80c8', 5))
+IT['chorus_fruit'] = lambda: ball('chorus_fruit', '#8a5a8f', '#d8b6dc', '#5f3a64', 5)
+IT['blaze_rod'] = lambda: stick_item('blaze_rod', '#ffc83a', '#e8781a', 2.2)
+IT['breeze_rod'] = lambda: stick_item('breeze_rod', '#bcd0ff', '#7a90d8', 2.2)
+
+
+@lambda f: IT.__setitem__('carrot', f)
+def _():
+    im = new()
+    fill_poly(im, [(3, 13), (9, 5), (12, 8)], '#f08a1a', '#c8600a')
+    draw_seg(im, (10, 5), (13, 2), 1.2, '#4fa83a'); draw_seg(im, (11, 6), (14, 4), 1.2, '#3e8a2c')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('golden_carrot', f)
+def _():
+    im = new()
+    fill_poly(im, [(3, 13), (9, 5), (12, 8)], '#f2c230', '#b8901a')
+    draw_seg(im, (10, 5), (13, 2), 1.2, '#f2d860'); draw_seg(im, (11, 6), (14, 4), 1.2, '#d8b02a')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('glistering_melon', f)
+def _():
+    im = IT['melon_slice']()
+    for (x, y) in ((5, 9), (8, 8), (10, 10), (7, 11)):
+        if get(im, x, y)[3]:
+            put(im, x, y, '#ffe36a')
+    return im
+
+
+def fish(a, b, eye='#101010'):
+    im = new()
+    fill_poly(im, [(2, 8), (5, 5), (10, 5), (13, 8), (10, 11), (5, 11)], a, b)
+    fill_poly(im, [(12, 8), (15, 5), (15, 11)], b)
+    put(im, 4, 7, eye)
+    return outline(im)
+
+
+IT['raw_fish'] = lambda: fish('#8aa0b8', '#6a8098')
+IT['cooked_fish'] = lambda: fish('#a8743a', '#8a5a2a')
+
+
+@lambda f: IT.__setitem__('pufferfish', f)
+def _():
+    im = ball('pufferfish', '#f2c230', '#fff2a8', '#c8901a', 4.8)
+    for (x, y) in ((2, 8), (13, 8), (8, 2), (8, 14), (4, 4), (12, 4), (4, 12), (12, 12)):
+        put(im, x, y, '#e8e0c8')
+    put(im, 6, 7, '#101010')
+    return im
+
+
+@lambda f: IT.__setitem__('ghast_tear', f)
+def _():
+    im = new()
+    for y in range(S):
+        for x in range(S):
+            d = math.hypot((x + .5 - 8) / 3.6, (y + .5 - 10) / 3.6)
+            if d < 1 or (y < 10 and abs(x + .5 - 8) < (y - 3) * .5):
+                im.putpixel((x, y), hexc('#d8f2ff' if x > 7 else '#ffffff'))
+    return outline(im, (90, 130, 160, 255))
+
+
+@lambda f: IT.__setitem__('rabbit_foot', f)
+def _():
+    im = new()
+    fill_poly(im, [(4, 13), (5, 6), (8, 3), (11, 5), (10, 11), (13, 13)], '#c8a07a', '#a07a5a')
+    for x in (5, 8, 11):
+        put(im, x, 13, '#f4e8d8')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('phantom_membrane', f)
+def _():
+    im = new()
+    fill_poly(im, [(2, 12), (6, 3), (14, 6), (11, 13)], '#9aa6c0', '#c8d2e6')
+    return outline(im)
+
+
+IT['turtle_scute'] = lambda: (lambda im: (fill_poly(im, [(3, 10), (5, 5), (11, 5), (13, 10), (8, 13)], '#4fa83a', '#7ac85a'), outline(im))[-1])(new())
+IT['armadillo_scute'] = lambda: (lambda im: (fill_poly(im, [(3, 10), (5, 5), (11, 5), (13, 10), (8, 13)], '#b8847a', '#d8a89a'), outline(im))[-1])(new())
+IT['shulker_shell'] = lambda: (lambda im: (fill_poly(im, [(2, 12), (3, 6), (8, 3), (13, 6), (14, 12)], '#9a6aa8', '#b98ac6'), draw_seg(im, (3, 9), (13, 9), 1, '#5f3a64'), outline(im))[-1])(new())
+
+
+@lambda f: IT.__setitem__('hell_wart', f)
+def _():
+    r = R('hwi')
+    im = new()
+    for _ in range(5):
+        cx, cy = r.randint(4, 11), r.randint(5, 11)
+        for y in range(cy - 2, cy + 2):
+            for x in range(cx - 2, cx + 2):
+                if math.hypot(x - cx + .5, y - cy + .5) < 2.2:
+                    put(im, x, y, r.choice(['#b8282a', '#8c1a1c', '#d8443e']))
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('nether_star', f)
+def _():
+    im = new()
+    pts = []
+    for i in range(8):
+        a = i / 8 * math.pi * 2 - math.pi / 2
+        rr = 7 if i % 2 == 0 else 2.6
+        pts.append((8 + math.cos(a) * rr, 8 + math.sin(a) * rr))
+    fill_poly(im, pts, '#f4f8ff', '#d8e4ff')
+    put(im, 7, 7, '#ffffff'); put(im, 8, 8, '#fff6c8')
+    return outline(im, (120, 120, 150, 255))
+
+
+@lambda f: IT.__setitem__('totem', f)
+def _():
+    im = new()
+    fill_poly(im, [(5, 2), (11, 2), (11, 7), (14, 8), (11, 10), (11, 14), (5, 14), (5, 10), (2, 8), (5, 7)], '#f2c230', '#d8a01a')
+    put(im, 6, 4, '#2ad16a'); put(im, 9, 4, '#2ad16a')
+    draw_seg(im, (6, 6), (10, 6), 1, '#8a6a1a')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('arrow', f)
+def _():
+    im = new()
+    draw_seg(im, (3, 13), (12, 4), 1.2, '#8a6235')
+    fill_poly(im, [(10, 3), (14, 2), (13, 6)], '#b8bcc4')
+    draw_seg(im, (2, 11), (5, 14), 1.2, '#f4f4f4')
+    return outline(im)
+
+
+@lambda f: IT.__setitem__('dragon_breath', f)
+def _():
+    im = bottle_liquid('potion')
+    im2 = new()
+    for y in range(S):
+        for x in range(S):
+            if im.getpixel((x, y))[3]:
+                im2.putpixel((x, y), hexc('#e05ad8' if (x + y) % 3 else '#ffb0f0'))
+    b = bottle_glass('potion')
+    im2.alpha_composite(b)
+    return im2
+
+
+# --- бутылки зелий: стекло отдельно, жидкость отдельно (её игра красит в цвет зелья) ---
+def body_shape(kind):
+    if kind == 'splash':
+        return lambda x, y: math.hypot((x + .5 - 8) / 5.6, (y + .5 - 10.5) / 4.3) < 1
+    if kind == 'linger':
+        return lambda x, y: math.hypot((x + .5 - 8) / 4.4, (y + .5 - 11) / 4.0) < 1 or (y >= 5 and y < 8 and abs(x + .5 - 8) < 2.6 - (7 - y) * .5)
+    return lambda x, y: math.hypot((x + .5 - 8) / 4.8, (y + .5 - 10.3) / 4.6) < 1
+
+
+def neck(kind):
+    return {'splash': (6, 10, 3, 6), 'linger': (7, 9, 2, 6)}.get(kind, (7, 9, 2, 6))
+
+
+def bottle_liquid(kind):
+    im = new()
+    inb = body_shape(kind)
+    for y in range(S):
+        for x in range(S):
+            if inb(x, y) and y >= 8:
+                # чуть светлее сверху — блик
+                im.putpixel((x, y), (255, 255, 255, 255) if not (x == 5 and y in (10, 11)) else (255, 255, 255, 255))
+    return im
+
+
+def bottle_glass(kind):
+    im = new()
+    inb = body_shape(kind)
+    x0, x1, y0, y1 = neck(kind)
+    for y in range(S):
+        for x in range(S):
+            if inb(x, y):
+                edge = not (inb(x - 1, y) and inb(x + 1, y) and inb(x, y - 1) and inb(x, y + 1))
+                if edge:
+                    im.putpixel((x, y), (210, 228, 250, 235))
+                elif y < 8:
+                    im.putpixel((x, y), (210, 228, 250, 70))
+    for y in range(y0, y1 + 1):
+        put(im, x0 - 1, y, (210, 228, 250, 235)); put(im, x1, y, (210, 228, 250, 235))
+        for x in range(x0, x1):
+            if y > y0 + 1:
+                im.putpixel((x, y), (210, 228, 250, 60))
+    for x in range(x0 - 1, x1 + 1):
+        put(im, x, y0, '#9a6a3a'); put(im, x, y0 + 1, '#7a4f28')
+    put(im, 5, 10, (255, 255, 255, 220)); put(im, 5, 11, (255, 255, 255, 200))
+    if kind == 'splash':
+        put(im, 11, 4, (210, 228, 250, 235)); put(im, 12, 5, (210, 228, 250, 235)); put(im, 12, 6, (210, 228, 250, 235))
+    return outline(im, (40, 50, 70, 255))
+
+
+for kind in ('potion', 'splash', 'linger'):
+    IT[f'{kind}_liquid'] = (lambda k=kind: bottle_liquid(k))
+    IT[f'{kind}_bottle'] = (lambda k=kind: bottle_glass(k))
+IT['glass_bottle'] = lambda: bottle_glass('potion')
+
+
 if __name__ == '__main__':
     os.makedirs(BDIR, exist_ok=True)
     os.makedirs(IDIR, exist_ok=True)

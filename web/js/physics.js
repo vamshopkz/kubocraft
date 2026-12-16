@@ -1,6 +1,6 @@
 // Столкновения коробки (игрок, животные) с блоками мира.
-import { collideBoxes } from './shapes.js?v=0.3.0';
-import { BLOCKS } from './blocks.js?v=0.3.0';
+import { collideBoxes } from './shapes.js?v=0.4.0';
+import { BLOCKS } from './blocks.js?v=0.4.0';
 
 const EPS = 1e-4;
 
@@ -94,6 +94,7 @@ export function touching(world, body) {
       if (b.liquid && !b.lava) r.water = true;
       if (b.lava) r.lava = true;
       if (b.portal) r.portal = true;
+      if (b.endPortal) r.endPortal = true;
       if (b.hurts) r.hurt = Math.max(r.hurt, b.hurts);
       if (b.web) r.web = true;
       if (b.climb) r.climb = true;

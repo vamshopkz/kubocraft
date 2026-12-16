@@ -1,6 +1,6 @@
 // Небо: день и ночь, круглое солнце и луна, звёзды, мягкие облака, туман. В Пекле — красная мгла.
 import * as THREE from 'three';
-import { G, DAY_LEN } from './g.js?v=0.3.0';
+import { G, DAY_LEN } from './g.js?v=0.4.0';
 
 function glowTex(inner, outer, size = 128, craters = false) {
   const c = document.createElement('canvas');
@@ -48,6 +48,8 @@ function cloudTex() {
 const C = (h) => new THREE.Color(h);
 const DAY = C(0x7cc0ff), NIGHT = C(0x0a1030), DUSK = C(0xff9a62), HORIZON_DAY = C(0xc8e6ff);
 
+const PALE = new THREE.Color(0x9aa0a0);
+
 export class Sky {
   constructor(scene) {
     this.scene = scene;
@@ -85,8 +87,18 @@ export class Sky {
     const hell = G.dim === 'hell';
     const under = G.player && G.player.headInWater;
     const inLava = G.player && G.player.inLava && G.player.headInWater === false && G.world && G.world.block(Math.floor(cam.position.x), Math.floor(cam.position.y), Math.floor(cam.position.z)).lava;
-    this.sun.visible = this.moon.visible = this.stars.visible = this.clouds.visible = !hell;
-    if (hell) {
+    const end = G.dim === 'end';
+    this.sun.visible = this.moon.visible = this.clouds.visible = !hell && !end;
+    this.stars.visible = !hell;
+    if (end) {
+      // Эндермир: тёмно-фиолетовое небо, звёзды всегда видны
+      this.bg.set(0x140c1f);
+      sh.uFog.value.set(0x1c1129);
+      sh.uDay.value = 0.55;
+      sh.uFogNear.value = dist * 0.5; sh.uFogFar.value = dist * 0.98;
+      sh.uBright.value = 0.1;
+      this.stars.material.opacity = 1;
+    } else if (hell) {
       this.bg.set(0x3a0d0a);
       sh.uFog.value.set(0x4a120c);
       sh.uDay.value = 0.42;
@@ -109,6 +121,13 @@ export class Sky {
       this.clouds.material.color.setScalar(0.35 + day * 0.65);
       this.clouds.position.set(cam.position.x, 140, cam.position.z);
       this.cloudT.offset.set((cam.position.x / 1600 * 3) + G.time * 0.0009, -(cam.position.z / 1600 * 3));
+    }
+    // ночное зрение: всё видно даже в темноте
+    if (G.player && G.player.nightVision) { sh.uBright.value = Math.max(sh.uBright.value, 0.55); sh.uDay.value = Math.max(sh.uDay.value, 0.75); }
+    // Седой лес — серая дымка
+    if (!hell && !end && G.world && G.player && !under) {
+      const c = G.world.gen.column(Math.floor(G.player.pos.x), Math.floor(G.player.pos.z));
+      if (c.biome === 'pale') { sh.uFog.value.lerp(PALE, 0.7); sh.uFogNear.value *= 0.55; }
     }
     if (under) {
       this.bg.set(0x1b3f7a);

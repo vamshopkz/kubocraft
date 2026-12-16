@@ -1,5 +1,5 @@
 // Звуки Кубокрафта — все придуманы прямо в коде (синтезатор), без чужих записей.
-import { G } from './g.js?v=0.3.0';
+import { G } from './g.js?v=0.4.0';
 
 let ctx = null, master = null, musicGain = null, noiseBuf = null;
 
@@ -95,6 +95,33 @@ export const SFX = {
       case 'fire': noise(1500, 0.8, 0.3, 0.2, 'highpass'); break;
       case 'throw': noise(1200, 1, 0.2, 0.15, 'highpass'); break;
       case 'chat': tone(880, 880, 0.06, 0.06, 'sine'); tone(1320, 1320, 0.06, 0.05, 'sine', 0.06); break;
+      // 0.4: голоса существ
+      case 'pig': tone(260, 180, 0.25, 0.12, 'sawtooth'); tone(240, 170, 0.2, 0.1, 'sawtooth', 0.22); break;
+      case 'horse': tone(700, 300, 0.5, 0.12, 'sawtooth'); break;
+      case 'squeak': tone(1800, 2400, 0.07, 0.06, 'sine'); break;
+      case 'meow': tone(700, 1100, 0.15, 0.1, 'triangle'); tone(1100, 600, 0.25, 0.1, 'triangle', 0.15); break;
+      case 'bark': tone(500, 250, 0.1, 0.18, 'square'); tone(500, 250, 0.1, 0.16, 'square', 0.18); break;
+      case 'buzz': tone(220, 240, 0.6, 0.06, 'sawtooth'); break;
+      case 'goat': tone(500, 420, 0.5, 0.1, 'sawtooth'); break;
+      case 'growl': tone(110, 80, 0.6, 0.2, 'sawtooth'); noise(300, 1, 0.5, 0.15, 'lowpass'); break;
+      case 'moan': tone(180, 120, 0.9, 0.12, 'sawtooth'); break;
+      case 'bone': noise(2500, 3, 0.08, 0.2, 'bandpass'); noise(2000, 3, 0.08, 0.18, 'bandpass', 0.1); break;
+      case 'hiss': noise(5000, 0.7, 0.7, 0.15, 'highpass'); break;
+      case 'lanky': tone(90, 40, 1, 0.18, 'sawtooth'); noise(400, 1, 0.8, 0.2, 'lowpass'); break;
+      case 'witch': tone(600, 900, 0.15, 0.1, 'square'); tone(900, 500, 0.2, 0.08, 'square', 0.15); break;
+      case 'splat': noise(500, 1, 0.15, 0.25, 'lowpass'); break;
+      case 'roar': tone(80, 50, 1.5, 0.3, 'sawtooth'); noise(250, 0.6, 1.4, 0.3, 'lowpass'); break;
+      case 'wind': noise(900, 0.4, 0.6, 0.3, 'bandpass'); break;
+      case 'creak': noise(300, 8, 0.4, 0.2, 'bandpass'); tone(140, 110, 0.4, 0.1, 'square'); break;
+      case 'ghast': tone(900, 600, 0.6, 0.12, 'sine'); tone(1200, 800, 0.5, 0.08, 'sine', 0.1); break;
+      case 'shulker': tone(300, 450, 0.2, 0.1, 'square'); break;
+      case 'golem': tone(70, 60, 0.4, 0.25, 'square'); break;
+      case 'boss': tone(60, 40, 2, 0.3, 'sawtooth'); tone(90, 50, 2, 0.2, 'square', 0.3); break;
+      case 'villager': tone(330, 260, 0.2, 0.12, 'sawtooth'); tone(300, 350, 0.15, 0.1, 'sawtooth', 0.2); break;
+      case 'teleport': tone(200, 1600, 0.3, 0.12, 'sine'); noise(2000, 2, 0.3, 0.1, 'bandpass'); break;
+      case 'drink': noise(600, 3, 0.08, 0.2, 'bandpass'); break;
+      case 'brew': tone(400, 700, 0.3, 0.08, 'sine'); tone(500, 900, 0.3, 0.06, 'sine', 0.2); break;
+      case 'eye': tone(300, 1200, 0.6, 0.12, 'triangle'); break;
       default: break;
     }
   },

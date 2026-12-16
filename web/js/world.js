@@ -1,11 +1,11 @@
 // Мир: чанки вокруг игрока, чтение/запись блоков, сборка 3D, тики (рост, окисление меди, падение песка).
 import * as THREE from 'three';
-import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.3.0';
-import { randomBook } from './enchant.js?v=0.3.0';
-import { CS, H } from './worldgen.js?v=0.3.0';
-import { buildMesh } from './mesher.js?v=0.3.0';
-import { LIGHT } from './shapes.js?v=0.3.0';
-import { hash } from './noise.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS } from './blocks.js?v=0.4.0';
+import { randomBook } from './enchant.js?v=0.4.0';
+import { CS, H } from './worldgen.js?v=0.4.0';
+import { buildMesh } from './mesher.js?v=0.4.0';
+import { LIGHT } from './shapes.js?v=0.4.0';
+import { hash } from './noise.js?v=0.4.0';
 
 export const key = (cx, cz) => cx + ',' + cz;
 const STONE = BY_KEY.stone.id, BEDROCK = BY_KEY.bedrock.id;
@@ -307,10 +307,11 @@ export class World {
       if (this.isGeneratedChest(x, y, z)) {
         const st = this.gen.structureAt ? this.gen.structureAt(x, z, y) : null;
         let LOOT = this.dim === 'hell'
-          ? [['gold', 6], ['peklit', 1], ['diamond', 2], ['quartz', 12], ['golden_apple', 1], ['obsidian', 4], ['iron', 5]]
-          : [['iron', 6], ['gold', 4], ['diamond', 2], ['bread', 4], ['apple', 5], ['coal', 12], ['emerald', 3], ['seeds', 8], ['golden_apple', 1], ['portal_key', 1], ['torch', 16], ['leather', 5]];
+          ? [['gold', 6], ['peklit', 1], ['diamond', 2], ['quartz', 12], ['golden_apple', 1], ['obsidian', 4], ['iron', 5], ['blaze_rod', 3], ['hell_wart', 6], ['ghast_tear', 1], ['magma_cream', 2]]
+          : [['iron', 6], ['gold', 4], ['diamond', 2], ['bread', 4], ['apple', 5], ['coal', 12], ['emerald', 3], ['seeds', 8], ['golden_apple', 1], ['portal_key', 1], ['torch', 16], ['leather', 5], ['bone', 6], ['string', 5], ['gunpowder', 4], ['rotten_flesh', 5], ['ender_pearl', 1], ['glass_bottle', 3]];
         if (st && st.kind === 'village') LOOT = [['bread', 6], ['apple', 6], ['wheat', 12], ['seeds', 12], ['emerald', 3], ['iron', 3], ['cooked_meat', 5], ['leather', 6], ['leather_helmet', 1], ['leather_boots', 1], ['dye_red', 3], ['dye_blue', 3], ['iron_hoe', 1]];
         else if (st && st.kind === 'city') LOOT = [['diamond', 4], ['emerald', 6], ['golden_apple', 2], ['portal_key', 1], ['iron', 8], ['gold', 6], ['deep_lamp', 8], ['diamond_pick', 1], ['diamond_chest', 1], ['diamond_spear', 1], ['iron_helmet', 1]];
+        else if (st && st.kind === 'stronghold') LOOT = [['ender_pearl', 3], ['iron', 6], ['gold', 4], ['bread', 4], ['apple', 4], ['red_dust', 8], ['diamond', 2], ['golden_apple', 1], ['iron_sword', 1], ['iron_chest', 1], ['ender_eye', 1], ['paper', 6], ['book', 3]];
         else if (st && st.kind === 'mine') LOOT = [['coal', 16], ['iron', 8], ['gold', 5], ['copper', 10], ['torch', 24], ['rail', 16], ['bread', 5], ['iron_pick', 1], ['diamond', st.type.includes('deep') ? 3 : 1], ['lamp', 4], ['golden_apple', 1]];
         LOOT = LOOT.filter(([k2]) => ITEMS[k2]);
         let r = h;
@@ -324,7 +325,8 @@ export class World {
           let q = h ^ 0x9e3779b9;
           const rnd = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296);
           s[13] = randomBook(rnd);
-          if (st && st.kind === 'city' && rnd() < 0.6) s[4] = randomBook(rnd);
+          if (st && (st.kind === 'city' || st.kind === 'stronghold') && rnd() < 0.6) s[4] = randomBook(rnd);
+          if (st && st.kind === 'stronghold') { s[5] = randomBook(rnd); if (rnd() < 0.5) s[6] = randomBook(rnd); }
           s[22] = s[22] || { k: 'lapis', n: 2 + (h >>> 20) % 8 };
         }
       }

@@ -1,8 +1,8 @@
 // Игра с другом без серверов: устройства находят друг друга по коду из 6 цифр
 // (через бесплатный «почтовый ящик» MQTT, только для знакомства), а дальше говорят напрямую (WebRTC):
 // блоки, движения, чат и ГОЛОС идут прямо от друга к другу.
-import { G } from './g.js?v=0.3.0';
-import { VERSION } from './version.js?v=0.3.0';
+import { G } from './g.js?v=0.4.0';
+import { VERSION } from './version.js?v=0.4.0';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ROOT = 'kubocraft/v1/r/';

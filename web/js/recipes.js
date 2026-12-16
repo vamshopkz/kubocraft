@@ -3,10 +3,11 @@
 //   n     — сколько штук (по умолчанию 1)
 //   need  — что нужно: { ключ: сколько }. '#planks' — любые доски, '#log' — любое бревно, '#stone' — любой булыжник
 //   at    — где делать: нет at — в руках (сетка 2×2 в инвентаре), 'bench' — верстак (сетка 3×3),
-//           'furnace' — печь, 'cutter' — камнерез, 'loom' — ткацкий станок, 'smith' — кузнечный стол.
+//           'furnace' — печь, 'cutter' — камнерез, 'loom' — ткацкий станок, 'smith' — кузнечный стол, 'brew' — варочная стойка.
 //   Коптильня делает еду из рецептов печи, плавильная печь — всё остальное из рецептов печи.
 // Новый рецепт — просто добавь строку в список.
-import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.3.0';
+import { BLOCKS, BY_KEY, ITEMS, WOODS, COLORS, ARMOR_PARTS } from './blocks.js?v=0.4.0';
+import { POTIONS, CORRUPT, potionVariants } from './potions.js?v=0.4.0';
 
 const R = [];
 const add = (out, need, n = 1, at) => R.push({ out, need, n, at });
@@ -225,6 +226,68 @@ add('melon', { melon_slice: 9 });
 
 // --- Пекло ---
 add('portal_key', { obsidian: 4, diamond: 1 }, 1, 'bench');
+
+// --- 0.4: добыча существ, Эндермир, Седой лес ---
+add('pale_oak_planks', { pale_oak_log: 1 }, 4);
+add('pale_oak_planks', { stripped_pale_oak_log: 1 }, 4);
+add('pale_oak_fence', { pale_oak_planks: 4, stick: 2 }, 3, 'bench');
+add('pale_moss_carpet', { pale_moss_block: 2 }, 3);
+add('resin_block', { resin_clump: 9 }, 1, 'bench');
+add('resin_clump', { resin_block: 1 }, 9);
+add('resin_bricks', { resin_clump: 4 }, 1, 'furnace');
+add('chiseled_resin_bricks', { resin_bricks_slab: 2 }, 1, 'bench');
+add('creaking_heart', { pale_oak_log: 2, resin_block: 1 }, 1, 'bench');
+add('dye_gray', { eyeblossom: 1 }, 2);
+add('dye_orange', { eyeblossom_open: 1 }, 2);
+add('bamboo_block', { bamboo: 9 }, 1, 'bench');
+add('stick', { bamboo: 2 }, 1);
+add('sugar', { sugar_cane: 1 });
+add('paper', { sugar_cane: 3 }, 3);
+add('bone_meal', { bone: 1 }, 3);
+add('bone_block', { bone_meal: 9 }, 1, 'bench');
+add('dye_white', { bone_meal: 1 });
+add('dye_black', { ink_sac: 1 });
+add('fluff_white', { string: 4 });
+add('tnt', { sand: 4, gunpowder: 5 }, 1, 'bench');
+add('glass_bottle', { glass: 3 }, 3, 'bench');
+add('brewing_stand', { blaze_rod: 1, cobble: 3 }, 1, 'bench');
+add('blaze_powder', { blaze_rod: 1 }, 2);
+add('ender_eye', { ender_pearl: 1, blaze_powder: 1 });
+add('fermented_spider_eye', { spider_eye: 1, sugar: 1, mushroom_brown: 1 });
+add('glistering_melon', { melon_slice: 1, gold: 1 }, 1, 'bench');
+add('golden_carrot', { carrot: 1, gold: 1 }, 1, 'bench');
+add('magma_cream', { slimeball: 1, blaze_powder: 1 });
+add('glowstone_dust', { glowstone: 1 }, 4);
+add('glowstone', { glowstone_dust: 4 });
+add('wind_charge', { breeze_rod: 1 }, 4);
+add('snow', { snowball: 4 });
+add('end_crystal', { glass: 7, ender_eye: 1, ghast_tear: 1 }, 1, 'bench');
+add('end_rod', { blaze_rod: 1, chorus_fruit: 1 }, 4, 'bench');
+add('purple_block', { chorus_fruit: 4 }, 4, 'furnace');
+add('beacon', { glass: 5, obsidian: 3, nether_star: 1 }, 1, 'bench');
+add('cooked_fish', { raw_fish: 1, '#planks': 1 }, 1, 'furnace');
+add('cooked_fish', { raw_fish: 8, coal: 1 }, 8, 'furnace');
+add('leather', { rotten_flesh: 4 }, 1, 'furnace');
+add('arrow', { flint: 1, stick: 1, feather: 1 }, 4, 'bench');
+
+// --- варочная стойка: 3 бутылки + 1 ингредиент = 3 зелья ---
+{
+  const BR = (out, from, ing) => add(out, { [from]: 3, [ing]: 1 }, 3, 'brew');
+  BR('potion_awkward', 'potion_water', 'hell_wart');
+  BR('potion_mundane', 'potion_water', 'red_dust');
+  BR('potion_thick', 'potion_water', 'glowstone_dust');
+  BR('potion_weak', 'potion_water', 'fermented_spider_eye');
+  for (const [id, , , , long, strong, ing] of POTIONS) {
+    if (ing) BR(`potion_${id}`, 'potion_awkward', ing);
+    if (long) BR(`potion_${id}_long`, `potion_${id}`, 'red_dust');
+    if (strong) BR(`potion_${id}_2`, `potion_${id}`, 'glowstone_dust');
+  }
+  for (const [a, b] of CORRUPT) for (const sfx of ['', '_long', '_2']) if (ITEMS[`potion_${a}${sfx}`] && ITEMS[`potion_${b}${sfx}`]) BR(`potion_${b}${sfx}`, `potion_${a}${sfx}`, 'fermented_spider_eye');
+  for (const v of potionVariants()) {
+    BR(`splash_${v.id}`, `potion_${v.id}`, 'gunpowder');
+    BR(`linger_${v.id}`, `splash_${v.id}`, 'dragon_breath');
+  }
+}
 
 // --- камнерез: из одного каменного блока — ступенька, две плиты, кирпичи и т.п. (выгоднее верстака) ---
 {

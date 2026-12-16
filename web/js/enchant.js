@@ -1,7 +1,7 @@
 // Чары Кубокрафта: стол чар, книги, наковальня, точило.
 // Чары хранятся прямо в вещи: { k: 'diamond_sword', n: 1, e: { sharp: 3, unbreak: 2 } }.
 // Новый чар — строка в ENCH: [название, макс. уровень, на что можно, группа-несовместимость].
-import { ITEMS } from './blocks.js?v=0.3.0';
+import { ITEMS } from './blocks.js?v=0.4.0';
 
 // на что можно: sword, axe, pick, shovel, hoe, spear, helmet, chest, legs, boots,
 //   tool (кирка/топор/лопата/мотыга), weapon (меч/топор), armor (вся одежда), dur (всё, что ломается),
@@ -52,6 +52,18 @@ export const ENCH = {
   density: ['Тяжесть', 5, ['mace'], 'mace'],
   breach: ['Пролом', 4, ['mace'], 'mace'],
   wind: ['Порыв ветра', 3, ['mace']],
+  // 0.4: чары только для одной вещи
+  harvest: ['Урожайность', 3, ['hoe']],
+  till: ['Широкая вспашка', 2, ['hoe']],
+  dig_wide: ['Широкий копок', 1, ['shovel']],
+  treasure: ['Кладоискатель', 3, ['shovel']],
+  timber: ['Лесоруб', 1, ['axe']],
+  cleave: ['Раскол', 3, ['axe']],
+  vein: ['Жила', 1, ['pick']],
+  lifesteal: ['Похищение жизни', 3, ['sword']],
+  lunge: ['Выпад', 3, ['spear']],
+  night_eye: ['Ночной глаз', 1, ['helmet']],
+  steady: ['Стойкость', 3, ['chest']],
   // проклятия
   curse_bind: ['Проклятие: не снять', 1, ['armor'], null, true],
   curse_vanish: ['Проклятие: пропажа', 1, ['dur'], null, true],
@@ -86,6 +98,10 @@ export function canApply(id, k) {
   return ENCH[id][2].some((t) => fits(t, kind));
 }
 export const enchantable = (k) => kindOf(k) === 'book' ? k === 'book' : !!kindOf(k);
+// для чего этот чар (подпись на книге)
+const TARGET_RU = { sword: 'меч', axe: 'топор', pick: 'кирка', shovel: 'лопата', hoe: 'мотыга', spear: 'копьё', helmet: 'шлем', chest: 'нагрудник', legs: 'поножи', boots: 'ботинки', tool: 'кирка, топор, лопата, мотыга', weapon: 'меч и топор', armor: 'вся одежда', dur: 'всё, что ломается', bow: 'лук', crossbow: 'арбалет', rod: 'удочка', mace: 'булава' };
+export const enchFor = (id) => ENCH[id] ? ENCH[id][2].map((t) => TARGET_RU[t] || t).join(', ') : '';
+export const enchOnly = (id) => ENCH[id] && ENCH[id][2].length === 1 && !['tool', 'weapon', 'armor', 'dur'].includes(ENCH[id][2][0]);
 const clash = (a, b) => a !== b && ENCH[a][3] && ENCH[a][3] === ENCH[b][3];
 
 // уровень чара у вещи
@@ -100,12 +116,50 @@ export function describe(s) {
   return Object.entries(s.e).map(([id, l]) => (ENCH[id] ? enchLabel(id, l) : id));
 }
 
-// все книги чар (каждый чар каждого уровня) — для творческого режима
+// все книги чар — для творческого режима: каждый чар каждого уровня,
+// а ещё книги с двумя, тремя и четырьмя чарами сразу (если они подходят к одной вещи и не мешают друг другу).
+// Всего — в 100 раз больше, чем книг с одним чаром.
+let BOOKS = null;
+const FAMS = ['helmet', 'chest', 'legs', 'boots', 'sword', 'axe', 'pick', 'shovel', 'hoe', 'spear', 'bow', 'crossbow', 'rod', 'mace'];
 export function allBooks() {
+  if (BOOKS) return BOOKS;
   const out = [];
   for (const id of ENCH_IDS) for (let l = 1; l <= ENCH[id][1]; l++) out.push({ k: 'ench_book', n: 1, e: { [id]: l } });
+  const cap = out.length * 100;
+  const ids = ENCH_IDS.filter((id) => !isCurse(id));
+  const famsOf = Object.fromEntries(ids.map((id) => [id, new Set(FAMS.filter((f) => ENCH[id][2].some((t) => fits(t, f))))]));
+  const push = (combo) => {
+    // все сочетания уровней, от самых сильных
+    const lv = combo.map((id) => ENCH[id][1]);
+    const cur = [...lv];
+    for (;;) {
+      if (out.length >= cap) return;
+      out.push({ k: 'ench_book', n: 1, e: Object.fromEntries(combo.map((id, i) => [id, cur[i]])) });
+      let i = combo.length - 1;
+      while (i >= 0 && cur[i] === 1) { cur[i] = lv[i]; i--; }
+      if (i < 0) return;
+      cur[i]--;
+    }
+  };
+  for (let size = 2; size <= 5 && out.length < cap; size++) {
+    const rec = (start, combo, fam) => {
+      if (out.length >= cap) return;
+      if (combo.length === size) { push(combo); return; }
+      for (let i = start; i < ids.length; i++) {
+        const id = ids[i];
+        if (combo.some((o) => clash(o, id))) continue;
+        const f = new Set([...fam].filter((x) => famsOf[id].has(x)));
+        if (!f.size) continue;
+        rec(i + 1, [...combo, id], f);
+        if (out.length >= cap) return;
+      }
+    };
+    rec(0, [], new Set(FAMS));
+  }
+  BOOKS = out;
   return out;
 }
+export const singleBooks = () => ENCH_IDS.reduce((a, id) => a + ENCH[id][1], 0);
 
 // ---------- стол чар ----------
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; s ^= s >>> 13; return (s >>> 0) / 4294967296; }; }
@@ -120,7 +174,7 @@ export function tableOptions(k, shelves, seed) {
 }
 
 // «клады» — их не даёт стол чар, только сундуки в шахтах, тайниках и Тёмном городе
-export const TREASURE = new Set(['mending', 'frost', 'soul_speed', 'swift_sneak', 'wind', 'curse_bind', 'curse_vanish']);
+export const TREASURE = new Set(['mending', 'frost', 'soul_speed', 'swift_sneak', 'wind', 'curse_bind', 'curse_vanish', 'vein', 'timber', 'lifesteal']);
 export function randomBook(r) {
   const id = ENCH_IDS[Math.floor(r() * ENCH_IDS.length)];
   return { k: 'ench_book', n: 1, e: { [id]: 1 + Math.floor(r() * ENCH[id][1]) } };
